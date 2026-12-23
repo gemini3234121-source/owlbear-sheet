@@ -1,0 +1,98 @@
+<!doctype html><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@300;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;padding:12px;background:var(--bg);color:var(--tx);font:300 14px Mitr,sans-serif}
+button,select,input{font:inherit;color:inherit;background:var(--card);border:1px solid color-mix(in srgb,var(--ac) 50%,transparent);border-radius:6px;padding:4px 8px}
+button{cursor:pointer}.row{display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.st{position:relative;text-align:center;border-bottom:3px solid var(--ac);background:var(--card);border-radius:10px 10px 4px 4px;padding:8px 4px}
+.st input{width:46px;text-align:center}.st b{display:block;font:500 26px Mitr}
+.badge{position:absolute;right:2px;top:2px;font-size:10px;padding:0 4px;color:#fff;background:#2e8b57;border:0}.neg{background:#c0392b}
+img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:2px solid var(--ac)}
+.off{opacity:.3}.on{color:var(--ac);font-weight:500}input[type=range]{width:70px}summary{cursor:pointer;margin:8px 0}
+</style><div id="app">กำลังเชื่อมต่อ Owlbear…</div>
+<script type="module">
+import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
+const NS="com.zombie.sheet",S=["STR","DEX","CON","INT","WIS","CHA"],D=[4,6,8,10,12,20,100];
+const UI={"หอสมุด":["#1f2233","#2b2f45","#f3ead7","#d9b25f"],"กระดาษหนัง":["#e9dcc0","#f6edd8","#3b2a1a","#8a3b22"],"ป่าลึก":["#152219","#213527","#e6f0dc","#8fbf6a"],"โลหิต":["#1d0f12","#32181d","#f6e3e0","#e0525e"],"ทะเล":["#0e2230","#163447","#e0f2f7","#4fc3d9"],"ซากุระ":["#fbeaf0","#fff6f9","#4a2434","#c2507a"]};
+const DT={"หินดาว":["#6b7080","#ffffff"],"งาช้าง":["#efe6cf","#2b2118"],"ทับทิม":["#a3172f","#ffe9c7"],"มรกต":["#11735a","#eafff5"],"ไพลิน":["#1f4fb8","#ffffff"],"ออบซิเดียน":["#17151c","#e7bb55"]};
+const mod=s=>s<=8?-1:s<=12?0:s<=15?1:s<=17?2:s<=19?3:4+Math.floor((s-20)/3);
+const sg=n=>(n<0?"":"+")+n,$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const newChar=()=>({name:"ตัวละครใหม่",img:"",stats:Object.fromEntries(S.map(k=>[k,10])),buff:{},presets:[]});
+let st,key,who,gm,room={},making=false,last="";
+const cfg=()=>({die:20,count:1,rule:"total",allowFull:true,...room});
+const save=()=>{try{localStorage.setItem(key,JSON.stringify(st))}catch{last="บันทึกไม่ได้: พื้นที่เบราว์เซอร์เต็มหรือถูกบล็อก"}};
+const rnd=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n+1;
+function one(s){
+ if(s==100){const t=rnd(10)-1,o=rnd(10)-1;return{s,v:t*10+o||100,p:[{n:10,t:"%",v:t?t*10+"":"00"},{n:10,t:"u",v:o+""}]}}
+ const v=rnd(s);return{s,v,p:[{n:s,t:"",v:v+""}]}
+}
+const sum=a=>a.reduce((n,d)=>n+(d.x?0:d.v),0);
+function roll(label,pool,bonus){
+ const a=st.adv,set=extra=>Object.entries(pool).flatMap(([s,c])=>c?Array.from({length:c+extra},()=>one(+s)):[]);
+ let dice;
+ if(!a)dice=set(0);
+ else if(cfg().rule=="total"){const x=set(0),y=set(0),pickY=a>0?sum(y)>sum(x):sum(y)<sum(x);(pickY?x:y).forEach(d=>d.x=1);dice=[...x,...y]}
+ else{dice=set(1);for(const s in pool)if(pool[s])dice.filter(d=>d.s==s).sort((p,q)=>a*(p.v-q.v))[0].x=1}
+ if(!dice.length)return;
+ const total=sum(dice)+bonus;
+ last=`${label}: ${total}  [${dice.map(d=>d.x?`(ตัด ${d.v})`:d.v).join(", ")}] ${sg(bonus)}${a?a>0?" Adv":" Dis":""}`;
+ OBR.broadcast.sendMessage(NS+"/roll",{who,label,total,detail:last,dice:dice.flatMap(d=>d.p),col:[st.die,st.num],full:st.full},{destination:"ALL"});
+ render();
+}
+const opt=(list,sel)=>list.map(([v,l])=>`<option value="${v}" ${v==sel?"selected":""}>${l}</option>`).join("");
+function render(){
+ const c=st.chars[st.cur],t=UI[st.ui],r=cfg();
+ ["bg","card","tx","ac"].forEach((k,i)=>document.body.style.setProperty("--"+k,t[i]));
+ if(making){$("app").innerHTML=`<h3>สร้าง preset</h3><input id="pname" placeholder="ชื่อ เช่น ดาเมจดาบ">${D.map(s=>`<div class="row"><span style="width:50px">d${s}</span><input type="number" min="0" max="10" value="0" id="n${s}"></div>`).join("")}<button data-a="psave">บันทึก preset</button> <button data-a="back">ยกเลิก</button>`;return}
+ $("app").innerHTML=`<div class="row"><select id="cur">${opt(st.chars.map((x,i)=>[i,esc(x.name)]),st.cur)}</select><button data-a="add">+ ตัวละคร</button><button data-a="del">ลบ</button></div>
+ <div class="row">${c.img?`<img src="${c.img}" alt="">`:""}<div><input id="name" value="${esc(c.name)}"><br><label>ภาพ <input type="file" id="img" accept="image/*" style="width:190px"></label></div></div>
+ <div class="grid">${S.map(k=>{const b=c.buff[k]||0,v=c.stats[k]+b;return`<div class="st">${b?`<button class="badge ${b<0?"neg":""}" data-a="clear" data-k="${k}" title="กดเพื่อล้าง">${b>0?"บัฟ":"ดีบัฟ"} ${sg(b)}</button>`:""}<button data-a="stat" data-k="${k}">ทอย ${k}</button><b>${sg(mod(v))}</b><input type="number" data-s="${k}" value="${c.stats[k]}"><div><button data-a="buff" data-k="${k}" data-d="-1">−1</button> <button data-a="buff" data-k="${k}" data-d="1">+1</button></div></div>`}).join("")}</div>
+ <div class="row">${c.presets.map((p,i)=>`<span><button data-a="preset" data-k="${i}">${esc(p.name)}</button><button data-a="pdel" data-k="${i}" title="ลบ">×</button></span>`).join("")}<button data-a="new">+ add preset</button></div>
+ <div class="row">Modify <button data-a="g" data-d="-1">−</button><b>${sg(st.gmod)}</b><button data-a="g" data-d="1">+</button>
+ <span class="${st.adv<0?"on":"off"}">Dis</span><input type="range" id="adv" min="-1" max="1" value="${-st.adv}" aria-label="ซ้าย Adv ขวา Dis"><span class="${st.adv>0?"on":"off"}">Adv</span></div>
+ <label><input type="checkbox" id="full" ${st.full?"checked":""} ${r.allowFull?"":"disabled"}> ทอยเต็มจอ${r.allowFull?"":" (GM ปิดไว้)"}</label>
+ <p aria-live="polite">${esc(last)}</p>
+ <details id="th"><summary>ธีมชีทและเต๋า</summary><div class="row">ชีท <select id="ui">${opt(Object.keys(UI).map(x=>[x,x]),st.ui)}</select> เต๋า <select id="dt"><option value="">เลือกธีม</option>${opt(Object.keys(DT).map(x=>[x,x]))}</select></div><div class="row">สีเต๋า <input type="color" id="die" value="${st.die}"> สีเลข <input type="color" id="num" value="${st.num}"></div></details>
+ ${gm?`<details id="gm"><summary>ตั้งค่า GM</summary><div class="row">เต๋าสเตตัส <input type="number" id="count" min="1" max="10" value="${r.count}" style="width:50px"><select id="sides">${opt(D.map(s=>[s,"d"+s]),r.die)}</select></div><div class="row">กฎ Adv/Dis <select id="rule">${opt([["total","ทอยทั้งชุด 2 ครั้ง"],["extra","เพิ่ม 1 ลูกแล้วตัดออก"]],r.rule)}</select></div><label><input type="checkbox" id="allow" ${r.allowFull?"checked":""}> อนุญาตเต๋าเต็มจอ</label></details>`:""}`;
+}
+let armed;
+function click(e){
+ const b=e.target.closest("[data-a]");if(!b)return;const{a,k,d}=b.dataset,c=st.chars[st.cur];
+ if(a=="stat"){const r=cfg();return roll(`${c.name} ${k}`,{[r.die]:r.count},mod(c.stats[k]+(c.buff[k]||0))+st.gmod)}
+ if(a=="preset"){const p=c.presets[k];return roll(`${c.name} ${p.name}`,p.dice,st.gmod)}
+ if(a=="add")st.cur=st.chars.push(newChar())-1;
+ if(a=="del"){if(armed!=c){armed=c;b.textContent="กดอีกครั้งเพื่อลบ";return}st.chars.splice(st.cur,1);if(!st.chars.length)st.chars=[newChar()];st.cur=0}
+ if(a=="buff")c.buff[k]=(c.buff[k]||0)+ +d;
+ if(a=="clear")c.buff[k]=0;
+ if(a=="g")st.gmod+=+d;
+ if(a=="pdel")c.presets.splice(k,1);
+ if(a=="new")making=true;
+ if(a=="back")making=false;
+ if(a=="psave"){const dice=Object.fromEntries(D.map(s=>[s,Math.max(0,Math.min(10,Math.floor($("n"+s).value)||0))]));if(!Object.values(dice).some(x=>x))return;c.presets.push({name:$("pname").value.trim()||"preset",dice});making=false}
+ save();render();
+}
+async function change(e){
+ const el=e.target,c=st.chars[st.cur],v=el.value,open=["th","gm"].filter(i=>$(i)?.open);
+ if(making)return;
+ if(["count","sides","rule","allow"].includes(el.id)){room={...cfg(),count:Math.max(1,Math.min(10,+$("count").value||1)),die:+$("sides").value,rule:$("rule").value,allowFull:$("allow").checked};await OBR.room.setMetadata({[NS]:room})}
+ else if(el.dataset.s)c.stats[el.dataset.s]=Math.round(+v)||0;
+ else if(el.id=="cur")st.cur=+v;
+ else if(el.id=="name")c.name=v;
+ else if(el.id=="img"&&el.files[0]){const i=await createImageBitmap(el.files[0]),k=Math.min(1,256/Math.max(i.width,i.height)),cv=document.createElement("canvas");cv.width=i.width*k;cv.height=i.height*k;cv.getContext("2d").drawImage(i,0,0,cv.width,cv.height);c.img=cv.toDataURL("image/webp",.8)}
+ else if(el.id=="adv")st.adv=-v;
+ else if(el.id=="full")st.full=el.checked;
+ else if(el.id=="dt"&&v)[st.die,st.num]=DT[v];
+ else if(["ui","die","num"].includes(el.id))st[el.id]=v;
+ save();render();open.forEach(i=>$(i)&&($(i).open=true));
+}
+OBR.onReady(async()=>{
+ who=await OBR.player.getName();gm=await OBR.player.getRole()=="GM";key=NS+":"+OBR.player.id;
+ room=(await OBR.room.getMetadata())[NS]||{};
+ try{st=JSON.parse(localStorage.getItem(key))}catch{}
+ st||={chars:[newChar()],cur:0,ui:"หอสมุด",die:"#6b7080",num:"#ffffff",full:true,gmod:0,adv:0};
+ OBR.room.onMetadataChange(m=>{room=m[NS]||{};if(!making)render()});
+ document.onclick=click;document.onchange=change;render();
+});
+</script>
