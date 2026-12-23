@@ -2,11 +2,14 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
 const NS="com.zombie.sheet",full=NS+"/full",mini=NS+"/mini";let t;
 const close=()=>Promise.allSettled([OBR.modal.close(full),OBR.popover.close(mini)]);
-OBR.onReady(()=>OBR.broadcast.onMessage(NS+"/roll",async({data})=>{
- clearTimeout(t);await close();
- const room=(await OBR.room.getMetadata())[NS]||{},url=location.pathname.replace(/[^/]*$/,"roll.html")+"#"+encodeURIComponent(JSON.stringify(data));
- if(data.full&&room.allowFull!==false)await OBR.modal.open({id:full,url,fullScreen:true,hidePaper:true,hideBackdrop:true,disablePointerEvents:true});
+OBR.onReady(()=>{
+ import("https://esm.sh/three@0.160.0");import("https://esm.sh/cannon-es@0.20.0");
+ OBR.broadcast.onMessage(NS+"/roll",async({data})=>{
+ clearTimeout(t);
+ const [,meta]=await Promise.all([close(),OBR.room.getMetadata()]),big=!!data.full&&(meta[NS]||{}).allowFull!==false,url=location.pathname.replace(/[^/]*$/,"roll.html")+"#"+encodeURIComponent(JSON.stringify({...data,full:big}));
+ if(big)await OBR.modal.open({id:full,url,fullScreen:true,hidePaper:true,hideBackdrop:true,disablePointerEvents:true});
  else await OBR.popover.open({id:mini,url,width:260,height:290,anchorReference:"POSITION",anchorPosition:{left:await OBR.viewport.getWidth()-60,top:await OBR.viewport.getHeight()-16},transformOrigin:{horizontal:"RIGHT",vertical:"BOTTOM"},disableClickAway:true});
  t=setTimeout(close,8000);
-}));
+});
+});
 </script>

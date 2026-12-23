@@ -4,10 +4,10 @@
 <script type="module">
 import * as T from "https://esm.sh/three@0.160.0";
 import * as C from "https://esm.sh/cannon-es@0.20.0";
-const m=JSON.parse(decodeURIComponent(location.hash.slice(1))),W=innerWidth,H=innerHeight,big=W>400,px=big?55:34,w=W/px,h=H/px;
+const m=JSON.parse(decodeURIComponent(location.hash.slice(1))),W=innerWidth,H=innerHeight,big=!!m.full,px=big?Math.max(40,Math.min(55,W/9)):34,w=W/px,h=H/px;
 if(!big)document.body.style.background="#1c1b1f";
 const [head,sub]=document.querySelector("#out").children;head.textContent=`${m.who} กำลังทอย…`;
-const R=new T.WebGLRenderer({alpha:true,antialias:true});R.setSize(W,H);R.setPixelRatio(devicePixelRatio);document.body.prepend(R.domElement);
+const R=new T.WebGLRenderer({alpha:true,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(W,H);document.body.prepend(R.domElement);
 const scene=new T.Scene(),cam=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.1,100);cam.position.set(0,30,0);cam.up.set(0,0,-1);cam.lookAt(0,0,0);
 const sun=new T.DirectionalLight(0xffffff,1.6);sun.position.set(-4,10,3);scene.add(sun,new T.AmbientLight(0xffffff,1.4));
 const world=new C.World({gravity:new C.Vec3(0,-40,0),allowSleep:true});world.defaultContactMaterial.restitution=.35;world.defaultContactMaterial.friction=.2;
@@ -37,30 +37,33 @@ const dice=m.dice.map((d,i)=>{
  body.quaternion.setFromEuler(Math.random()*7,Math.random()*7,Math.random()*7);
  body.velocity.set(-Math.random()*w*.8,0,-Math.random()*h*.8);body.angularVelocity.set(...[0,0,0].map(()=>Math.random()*30-15));
  world.addBody(body);return{d,v,F,body,frames:[]}});
-for(let f=0;f<480;f++){world.step(1/60);for(const x of dice)x.frames.push([x.body.position.clone(),x.body.quaternion.clone()]);if(f>60&&dice.every(x=>x.body.sleepState==2))break}
+for(let f=0;f<480;f++){world.step(1/60);for(const x of dice)x.frames.push([new T.Vector3().copy(x.body.position),new T.Quaternion().copy(x.body.quaternion)]);if(f>60&&dice.every(x=>x.body.sleepState==2))break}
 for(const x of dice){const{d,v,F,body}=x,d4=d.n==4;
  const labels=Array.from({length:d.n},(_,i)=>d.t=="%"?(i?i*10+"":"00"):d.t=="u"?i+"":i+1+"");
  const Q=new T.Quaternion().copy(body.quaternion),ys=(d4?v:F.map(f=>f.n)).map(a=>a.clone().applyQuaternion(Q).y),top=ys.indexOf(Math.max(...ys)),at=labels.indexOf(d.v);
  [labels[top],labels[at]]=[labels[at],labels[top]];
- x.mesh=new T.Group();
+ const cols=Math.ceil(Math.sqrt(F.length)),rows=Math.ceil(F.length/cols),C=192,pos=[],uv=[];
+ const cv=document.createElement("canvas");cv.width=cols*C;cv.height=rows*C;const g=cv.getContext("2d");
+ g.fillStyle=m.col[0];g.fillRect(0,0,cv.width,cv.height);g.fillStyle=m.col[1];g.textAlign="center";g.textBaseline="middle";
  F.forEach((f,fi)=>{
+  const cx=fi%cols,cy=Math.floor(fi/cols);g.setTransform(C/256,0,0,C/256,cx*C,cy*C);
   let far=f.id.map(i=>v[i]).reduce((a,b)=>b.distanceTo(f.c)>a.distanceTo(f.c)+1e-3?b:a);
   if(d.n==6)far=v[f.id[0]].clone().add(v[f.id[1]]).multiplyScalar(.5);
   const U=far.clone().sub(f.c).normalize(),Rt=U.clone().cross(f.n),rad=Math.max(...f.id.map(i=>v[i].distanceTo(f.c)));
   const at2=a=>{const r=a.clone().sub(f.c);return[.5+r.dot(Rt)/rad/2,.5+r.dot(U)/rad/2]};
-  const cv=document.createElement("canvas");cv.width=cv.height=256;const g=cv.getContext("2d");
-  g.fillStyle=m.col[0];g.fillRect(0,0,256,256);g.fillStyle=m.col[1];g.textAlign="center";g.textBaseline="middle";
   const text=(s,x,y,a,size)=>{g.save();g.translate(x,y);g.rotate(a);g.font=`bold ${size}px sans-serif`;g.fillText(s=="6"||s=="9"?s+".":s,0,0);g.restore()};
   if(d4)for(const i of f.id){const[a,b]=at2(v[i]),X=(a-.5)*256,Y=(.5-b)*256;text(labels[i],128+X*.55,128+Y*.55,Math.atan2(X,-Y),48)}
   else text(labels[fi],128,128,0,{6:120,8:80,10:d.t=="%"?64:80,12:90,20:64}[d.n]);
-  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;
-  const pos=[],uv=[];for(let i=1;i<f.id.length-1;i++)for(const z of[f.id[0],f.id[i],f.id[i+1]]){pos.push(...v[z].toArray());uv.push(...at2(v[z]))}
-  const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
-  x.mesh.add(new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.45,metalness:.15})))});
+  for(let i=1;i<f.id.length-1;i++)for(const z of[f.id[0],f.id[i],f.id[i+1]]){pos.push(...v[z].toArray());const[a,b]=at2(v[z]);uv.push((cx+a)/cols,1-(cy+1-b)/rows)}});
+ const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;
+ const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
+ x.mesh=new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.45,metalness:.15}));
  scene.add(x.mesh)}
-const t0=performance.now(),len=dice[0].frames.length;
-(function tick(t){const f=Math.max(0,Math.min(len-1,Math.floor((t-t0)*.06)));
- for(const x of dice){x.mesh.position.copy(x.frames[f][0]);x.mesh.quaternion.copy(x.frames[f][1])}
- R.render(scene,cam);
- if(f<len-1)requestAnimationFrame(tick);else{head.textContent=`${m.who} | ${m.total}`;sub.textContent=m.detail}})(t0);
+const len=dice[0].frames.length;
+function show(ms){const f=Math.max(0,Math.min(len-1,ms*.06)),i=Math.floor(f),j=Math.min(len-1,i+1);
+ for(const{mesh,frames}of dice){mesh.position.lerpVectors(frames[i][0],frames[j][0],f-i);mesh.quaternion.slerpQuaternions(frames[i][1],frames[j][1],f-i)}
+ R.render(scene,cam);return f<len-1}
+show(0);let t0;
+requestAnimationFrame(function tick(t){t0??=t;
+ if(show(t-t0))requestAnimationFrame(tick);else{head.textContent=`${m.who} | ${m.total}`;sub.textContent=m.detail}});
 </script>
