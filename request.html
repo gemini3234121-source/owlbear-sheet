@@ -1,16 +1,17 @@
 <!doctype html><meta charset="utf-8">
-<style>body{margin:0;display:flex;gap:4px;height:44px;padding:4px;box-sizing:border-box;font:500 14px Mitr,sans-serif}button{font:inherit;border:2px solid var(--ac);border-radius:99px;background:var(--bg);color:var(--tx);cursor:pointer}#go{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#x{width:36px}</style>
-<button id="go" disabled>…</button><button id="x" title="ปิด">×</button>
+<style>body{margin:0;display:flex;gap:4px;height:44px;padding:3px;box-sizing:border-box;font:500 14px Mitr,sans-serif}button{font:inherit;border:2px solid var(--ac);border-radius:99px;background:var(--bg);color:var(--tx);cursor:pointer;touch-action:manipulation}#go{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--ac);color:var(--bg)}#x{width:38px;padding:0;font-size:18px}</style>
+<button id="go" disabled>…</button><button id="x" title="ปิด" aria-label="ปิด">×</button>
 <script type="module">
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
-import{NS,REQ,UI,newState,reqRoll}from"./core.js";
+import{NS,REQ,newState,reqRoll}from"./core.js";
+import{theme}from"./themes.js";
 const req=JSON.parse(decodeURIComponent(location.hash.slice(1))),[go,x]=document.querySelectorAll("button");
 const done=()=>localStorage.setItem(NS+":done",req.id);
-go.textContent=`🎲 ทอย ${req.f.toUpperCase()}`;
+go.textContent=`ทอย ${req.f.toUpperCase()}`;
 OBR.onReady(async()=>{
  const [who,meta]=await Promise.all([OBR.player.getName(),OBR.room.getMetadata()]);
  const load=()=>{try{return JSON.parse(localStorage.getItem(NS+":"+OBR.player.id))||newState()}catch{return newState()}};
- const t=UI[load().ui];["bg","ac","tx"].forEach((k,i)=>document.body.style.setProperty("--"+k,[t[0],t[3],t[2]][i]));
+ const t=theme(load().ui);["bg","ac","tx"].forEach((k,i)=>document.body.style.setProperty("--"+k,[t[0],t[3],t[2]][i]));
  go.disabled=false;x.onclick=done;
  go.onclick=async()=>{
   go.disabled=true;

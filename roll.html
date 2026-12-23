@@ -1,69 +1,172 @@
 <!doctype html><meta charset="utf-8">
-<style>body{margin:0;overflow:hidden;font:500 16px Mitr,sans-serif;color:#fff}canvas{display:block}#out{position:fixed;right:8px;bottom:8px;left:8px;text-align:center;background:#1f2233e6;border-radius:12px;padding:6px}small{display:block;opacity:.7}</style>
-<div id="out"><span></span><small></small></div>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@300;500&family=Trirong:wght@700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;overflow:hidden;font:300 13px/1.4 Mitr,sans-serif;color:#fff}
+canvas{display:block;width:100vw;height:100vh;object-fit:contain}
+#out{position:fixed;left:8px;right:8px;bottom:8px;max-width:420px;margin:auto;box-sizing:border-box;text-align:center;background:#14152bed;border:1px solid #ffffff30;border-radius:18px;padding:6px 14px}
+#line{display:flex;align-items:center;justify-content:center;gap:10px}
+#who{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500;font-size:14px}
+#total{font:700 36px/1.15 Trirong,serif}#total:empty{display:none}
+#sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;opacity:.72;font-size:12px;overflow-wrap:anywhere}
+#sub:empty{display:none}
+.big #out{bottom:24px;padding:10px 20px}.big #total{font-size:64px}.big #who{font-size:17px}.big #sub{font-size:14px;-webkit-line-clamp:3}
+.tray #out{bottom:6px;width:fit-content;max-width:calc(100% - 16px);padding:2px 18px}.tray #sub{display:none}.tray #total{font-size:28px}.tray #who{font-size:13px}
+.done #total{animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+.crit #out{border-color:#ffd65a;box-shadow:0 0 0 3px #ffd65a66}.crit #total{color:#ffd65a}
+.fumble #out{border-color:#ff6b6b;animation:shake .4s}.fumble #total{color:#ff7a7a}
+@keyframes pop{from{transform:scale(.2);opacity:0}}
+@keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.spark{position:fixed;width:9px;height:9px;margin:-4px;background:#ffd65a;transform:rotate(45deg);animation:fly 1s cubic-bezier(.1,.7,.4,1) forwards;pointer-events:none}
+.spark:nth-child(3n){background:#fff;width:6px;height:6px}
+@keyframes fly{to{transform:translate(var(--x),var(--y)) rotate(400deg) scale(0);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}.spark{display:none}}
+</style>
+<div id="out"><div id="line"><span id="who"></span><span id="total"></span></div><div id="sub"></div></div>
 <script type="module">
-import * as T from "https://esm.sh/three@0.160.0";
-import * as C from "https://esm.sh/cannon-es@0.20.0";
-const m=JSON.parse(decodeURIComponent(location.hash.slice(1))),W=innerWidth,H=innerHeight,big=!!m.full,px=big?Math.max(40,Math.min(55,W/9)):34,w=W/px,h=H/px;
-if(!big)document.body.style.background=m.bg||"#1c1b1f";
-const [head,sub]=document.querySelector("#out").children;head.textContent=`${m.who} กำลังทอย…`;
-const R=new T.WebGLRenderer({alpha:true,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(W,H);document.body.prepend(R.domElement);
-const scene=new T.Scene(),cam=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.1,100);cam.position.set(0,30,0);cam.up.set(0,0,-1);cam.lookAt(0,0,0);
-const sun=new T.DirectionalLight(0xffffff,1.6);sun.position.set(-4,10,3);scene.add(sun,new T.AmbientLight(0xffffff,1.4));
-const world=new C.World({gravity:new C.Vec3(0,-40,0),allowSleep:true});world.defaultContactMaterial.restitution=.35;world.defaultContactMaterial.friction=.2;
-for(const[x,z,ax,ang]of[[0,0,"x",-1],[-w/2,0,"y",1],[w/2,0,"y",-1],[0,-h/2,"y",0],[0,h/2,"y",2]]){const b=new C.Body({mass:0,shape:new C.Plane()});b.position.set(x,0,z);b.quaternion.setFromAxisAngle(new C.Vec3(ax=="x"?1:0,ax=="y"?1:0,0),ang*Math.PI/2);world.addBody(b)}
-const V=(a)=>new T.Vector3(...a),p=(1+5**.5)/2,q=1/p,S=[-1,1];
-const two=(a,b)=>S.flatMap(i=>S.map(j=>[i*a,j*b]));
-const cube=S.flatMap(x=>two(1,1).map(([y,z])=>[x,y,z]));
-const k=Math.cos(Math.PI/5),ap=.105*(1+k)/(1-k);
-const SHAPE={4:[[1,1,1],[-1,-1,1],[-1,1,-1],[1,-1,-1]],6:cube,8:[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],
-10:[...Array.from({length:10},(_,i)=>[Math.cos(i*Math.PI/5),i%2?-.105:.105,Math.sin(i*Math.PI/5)]),[0,ap,0],[0,-ap,0]],
-12:[...cube,...two(q,p).flatMap(([a,b])=>[[0,a,b],[a,b,0],[b,0,a]])],
-20:two(1,p).flatMap(([a,b])=>[[0,a,b],[a,b,0],[b,0,a]])};
-function faces(v){const out=new Map;
- for(let i=0;i<v.length;i++)for(let j=i+1;j<v.length;j++)for(let l=j+1;l<v.length;l++){
-  const n=v[j].clone().sub(v[i]).cross(v[l].clone().sub(v[i])).normalize();if(n.dot(v[i])<0)n.negate();
-  const d=n.dot(v[i]);if(v.some(x=>x.dot(n)>d+1e-3))continue;
-  const id=v.map((x,z)=>x.dot(n)>d-1e-3?z:-1).filter(z=>z>=0),key=id.join();if(out.has(key))continue;
-  const c=id.reduce((s,z)=>s.add(v[z]),V([0,0,0])).divideScalar(id.length),u=v[id[0]].clone().sub(c),s=n.clone().cross(u);
-  const ang=z=>{const r=v[z].clone().sub(c);return Math.atan2(r.dot(s),r.dot(u))};
-  out.set(key,{id:id.sort((a,b)=>ang(a)-ang(b)),n,c})}
- return[...out.values()]}
-const dice=m.dice.map((d,i)=>{
- const raw=SHAPE[d.n].map(V),scale=(d.n==4?1.2:1)/Math.max(...raw.map(x=>x.length())),v=raw.map(x=>x.multiplyScalar(scale)),F=faces(v);
- const body=new C.Body({mass:1,shape:new C.ConvexPolyhedron({vertices:v.map(x=>new C.Vec3(x.x,x.y,x.z)),faces:F.map(f=>[...f.id])}),linearDamping:.15,angularDamping:.15,sleepSpeedLimit:.3,sleepTimeLimit:.3});
+import{paint,edgeColor,isLite,lum}from"./themes.js";
+const NS="com.zombie.sheet";
+const m=JSON.parse(decodeURIComponent(location.hash.slice(1))),W=innerWidth,H=innerHeight,big=!!m.full;
+let gfx="auto";try{gfx=localStorage.getItem(NS+":gfx")||"auto"}catch{}
+const lite=isLite(gfx);
+if(big||m.tray)document.documentElement.classList.add(big?"big":"tray");if(!big) document.body.style.background=m.bg||"#1c1b1f";
+const $=id=>document.getElementById(id);
+$("who").textContent=`${m.who} กำลังทอย…`;
+const report=ms=>new BroadcastChannel(NS).postMessage({id:m.id,ms});
+
+function finish(){
+ $("who").textContent=m.who;$("total").textContent=m.total;$("sub").textContent=m.detail;
+ document.body.classList.add("done",...(m.crit?[m.crit]:[]));
+ if(m.crit!="crit"||lite)return;
+ const box=$("total").getBoundingClientRect(),n=big?36:18,reach=big?220:100;
+ for(let i=0;i<n;i++){const s=document.createElement("i"),a=i/n*Math.PI*2,r=reach*(.5+Math.random()*.6);
+  s.className="spark";s.style.cssText=`left:${box.x+box.width/2}px;top:${box.y+box.height/2}px;--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r}px`;
+  document.body.append(s);s.onanimationend=()=>s.remove()}
+}
+
+async function roll3d(){
+ const[T,C]=await Promise.all([import("https://esm.sh/three@0.160.0"),import("https://esm.sh/cannon-es@0.20.0")]);
+ const count=m.dice.length;
+ const px=big?Math.max(40,Math.min(55,W/9)):(count>16?24:count>8?28:Math.max(34,Math.min(46,W/10))),w=W/px,h=H/px;
+ // เว้นที่ด้านล่างไว้ให้ป้ายผล เต๋าจะได้ไม่ไปหยุดอยู่ใต้ป้าย
+ const floor=h/2-Math.min(big?140:m.tray?50:80,H*.3)/px;
+ const R=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:lite?"low-power":"default"});
+ // จำกัดจำนวนพิกเซลรวม จอใหญ่จะได้ไม่กระตุก
+ R.setPixelRatio(Math.min(devicePixelRatio,lite?1.25:2,Math.max(1,Math.sqrt(2.4e6/(W*H)))));R.setSize(W,H,false);document.body.prepend(R.domElement);
+ const scene=new T.Scene(),cam=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.1,100);cam.position.set(0,30,0);cam.up.set(0,0,-1);cam.lookAt(0,0,0);
+ const sun=new T.DirectionalLight(0xfff4e0,1.7);sun.position.set(-4,10,3);
+ const fill=new T.DirectionalLight(0x9db4ff,.6);fill.position.set(6,4,-5);
+ scene.add(sun,fill,new T.AmbientLight(0xffffff,1.25));
+ const world=new C.World({gravity:new C.Vec3(0,-40,0),allowSleep:true});world.defaultContactMaterial.restitution=.35;world.defaultContactMaterial.friction=.2;
+ for(const[x,z,ax,ang]of[[0,0,"x",-1],[-w/2,0,"y",1],[w/2,0,"y",-1],[0,-h/2,"y",0],[0,floor,"y",2]]){const b=new C.Body({mass:0,shape:new C.Plane()});b.position.set(x,0,z);b.quaternion.setFromAxisAngle(new C.Vec3(ax=="x"?1:0,ax=="y"?1:0,0),ang*Math.PI/2);world.addBody(b)}
+
+ const V=a=>new T.Vector3(...a),p=(1+5**.5)/2,q=1/p,S=[-1,1];
+ const two=(a,b)=>S.flatMap(i=>S.map(j=>[i*a,j*b]));
+ const cube=S.flatMap(x=>two(1,1).map(([y,z])=>[x,y,z]));
+ const k=Math.cos(Math.PI/5),ap=.105*(1+k)/(1-k);
+ const SHAPE={4:[[1,1,1],[-1,-1,1],[-1,1,-1],[1,-1,-1]],6:cube,8:[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],
+  10:[...Array.from({length:10},(_,i)=>[Math.cos(i*Math.PI/5),i%2?-.105:.105,Math.sin(i*Math.PI/5)]),[0,ap,0],[0,-ap,0]],
+  12:[...cube,...two(q,p).flatMap(([a,b])=>[[0,a,b],[a,b,0],[b,0,a]])],
+  20:two(1,p).flatMap(([a,b])=>[[0,a,b],[a,b,0],[b,0,a]])};
+ function faces(v){const out=new Map;
+  for(let i=0;i<v.length;i++)for(let j=i+1;j<v.length;j++)for(let l=j+1;l<v.length;l++){
+   const n=v[j].clone().sub(v[i]).cross(v[l].clone().sub(v[i])).normalize();if(n.dot(v[i])<0)n.negate();
+   const d=n.dot(v[i]);if(v.some(x=>x.dot(n)>d+1e-3))continue;
+   const id=v.map((x,z)=>x.dot(n)>d-1e-3?z:-1).filter(z=>z>=0),key=id.join();if(out.has(key))continue;
+   const c=id.reduce((s,z)=>s.add(v[z]),V([0,0,0])).divideScalar(id.length),u=v[id[0]].clone().sub(c),s=n.clone().cross(u);
+   const ang=z=>{const r=v[z].clone().sub(c);return Math.atan2(r.dot(s),r.dot(u))};
+   out.set(key,{id:id.sort((a,b)=>ang(a)-ang(b)),n,c})}
+  return[...out.values()]}
+
+ // รูปทรงคำนวณครั้งเดียวต่อชนิด
+ const shapes={};
+ const shape=n=>shapes[n]||=(()=>{const raw=SHAPE[n].map(V),scale=(n==4?1.2:1)/Math.max(...raw.map(x=>x.length())),v=raw.map(x=>x.multiplyScalar(scale)),F=faces(v);
+  return{v,F,hull:new C.ConvexPolyhedron({vertices:v.map(x=>new C.Vec3(x.x,x.y,x.z)),faces:F.map(f=>[...f.id])})}})();
  const cols=Math.max(1,Math.floor((w-1)/2.2));
- body.position.set(w/2-1.3-(i%cols)*2.2,2+Math.floor(i/cols)*2.2,h/2-2.5);
- body.quaternion.setFromEuler(Math.random()*7,Math.random()*7,Math.random()*7);
- body.velocity.set(-Math.random()*w*.8,0,-Math.random()*h*.8);body.angularVelocity.set(...[0,0,0].map(()=>Math.random()*30-15));
- world.addBody(body);return{d,v,F,body,frames:[]}});
-for(let f=0;f<480;f++){world.step(1/60);for(const x of dice)x.frames.push([new T.Vector3().copy(x.body.position),new T.Quaternion().copy(x.body.quaternion)]);if(f>60&&dice.every(x=>x.body.sleepState==2))break}
-for(const x of dice){const{d,v,F,body}=x,d4=d.n==4;
- const labels=Array.from({length:d.n},(_,i)=>d.t=="%"?(i?i*10+"":"00"):d.t=="u"?i+"":i+1+"");
- const Q=new T.Quaternion().copy(body.quaternion),ys=(d4?v:F.map(f=>f.n)).map(a=>a.clone().applyQuaternion(Q).y),top=ys.indexOf(Math.max(...ys)),at=labels.indexOf(d.v);
- [labels[top],labels[at]]=[labels[at],labels[top]];
- const cols=Math.ceil(Math.sqrt(F.length)),rows=Math.ceil(F.length/cols),C=192,pos=[],uv=[];
- const cv=document.createElement("canvas");cv.width=cols*C;cv.height=rows*C;const g=cv.getContext("2d");
- g.fillStyle=m.col[0];g.fillRect(0,0,cv.width,cv.height);g.fillStyle=m.col[1];g.textAlign="center";g.textBaseline="middle";
- F.forEach((f,fi)=>{
-  const cx=fi%cols,cy=Math.floor(fi/cols);g.setTransform(C/256,0,0,C/256,cx*C,cy*C);
+ const dice=m.dice.map((d,i)=>{
+  const{v,F,hull}=shape(d.n);
+  const body=new C.Body({mass:1,shape:hull,linearDamping:.15,angularDamping:.15,sleepSpeedLimit:.3,sleepTimeLimit:.3});
+  body.position.set(w/2-1.3-(i%cols)*2.2,2+Math.floor(i/cols)*2.2,floor-1.6);
+  body.quaternion.setFromEuler(Math.random()*7,Math.random()*7,Math.random()*7);
+  body.velocity.set(-Math.random()*w*.8,0,-Math.random()*h*.8);body.angularVelocity.set(...[0,0,0].map(()=>Math.random()*30-15));
+  world.addBody(body);return{d,v,F,body,frames:[]}});
+ // จำลองฟิสิกส์ล่วงหน้าเป็นช่วงสั้นๆ แล้วพักให้หน้าจอตอบสนอง
+ for(let f=0,since=performance.now();f<480;f++){
+  world.step(1/60);for(const x of dice)x.frames.push([new T.Vector3().copy(x.body.position),new T.Quaternion().copy(x.body.quaternion)]);
+  if(f>60&&dice.every(x=>x.body.sleepState==2))break;
+  if(performance.now()-since>12){await new Promise(r=>setTimeout(r));since=performance.now()}
+ }
+
+ const skin=m.pat||"solid",[body,ink]=m.col,CELL=lite?128:192;
+ const halo=lum(ink)>.5?"rgba(0,0,0,.65)":"rgba(255,255,255,.75)";
+ const edges=!lite&&new T.LineBasicMaterial({color:edgeColor(body,skin),transparent:true,opacity:.75});
+ function material(F,draw){
+  const cols=Math.ceil(Math.sqrt(F.length)),rows=Math.ceil(F.length/cols);
+  const cv=document.createElement("canvas");cv.width=cols*CELL;cv.height=rows*CELL;const g=cv.getContext("2d");
+  F.forEach((f,fi)=>{
+   const x=fi%cols*CELL,y=Math.floor(fi/cols)*CELL;paint(g,skin,body,x,y,CELL,fi+1);
+   g.setTransform(CELL/256,0,0,CELL/256,x,y);g.textAlign="center";g.textBaseline="middle";
+   draw(f,fi,(s,tx,ty,a,size)=>{g.save();g.translate(tx,ty);g.rotate(a);g.font=`bold ${size}px sans-serif`;
+    const t=s=="6"||s=="9"?s+".":s;g.lineJoin="round";g.lineWidth=size/7;g.strokeStyle=halo;g.strokeText(t,0,0);g.fillStyle=ink;g.fillText(t,0,0);g.restore()});
+   g.setTransform(1,0,0,1,0,0)});
+  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;
+  return{cols,rows,mat:lite?new T.MeshLambertMaterial({map:tex}):new T.MeshStandardMaterial({map:tex,roughness:skin=="brushed"?.28:.42,metalness:skin=="brushed"?.35:.14})}
+ }
+ // แกนของหน้า: ใช้ทั้งวางเลขและตัดภาพจากเท็กซ์เจอร์
+ function frame(n,v,f){
   let far=f.id.map(i=>v[i]).reduce((a,b)=>b.distanceTo(f.c)>a.distanceTo(f.c)+1e-3?b:a);
-  if(d.n==6)far=v[f.id[0]].clone().add(v[f.id[1]]).multiplyScalar(.5);
+  if(n==6)far=v[f.id[0]].clone().add(v[f.id[1]]).multiplyScalar(.5);
   const U=far.clone().sub(f.c).normalize(),Rt=U.clone().cross(f.n),rad=Math.max(...f.id.map(i=>v[i].distanceTo(f.c)));
-  const at2=a=>{const r=a.clone().sub(f.c);return[.5+r.dot(Rt)/rad/2,.5+r.dot(U)/rad/2]};
-  const text=(s,x,y,a,size)=>{g.save();g.translate(x,y);g.rotate(a);g.font=`bold ${size}px sans-serif`;g.fillText(s=="6"||s=="9"?s+".":s,0,0);g.restore()};
-  if(d4)for(const i of f.id){const[a,b]=at2(v[i]),X=(a-.5)*256,Y=(.5-b)*256;text(labels[i],128+X*.55,128+Y*.55,Math.atan2(X,-Y),48)}
-  else text(labels[fi],128,128,0,{6:120,8:80,10:d.t=="%"?64:80,12:90,20:64}[d.n]);
-  for(let i=1;i<f.id.length-1;i++)for(const z of[f.id[0],f.id[i],f.id[i+1]]){pos.push(...v[z].toArray());const[a,b]=at2(v[z]);uv.push((cx+a)/cols,1-(cy+1-b)/rows)}});
- const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;
- const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
- x.mesh=new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.45,metalness:.15}));
- scene.add(x.mesh)}
-const len=dice[0].frames.length;
-function show(ms){const f=Math.max(0,Math.min(len-1,ms*.06)),i=Math.floor(f),j=Math.min(len-1,i+1);
- for(const{mesh,frames}of dice){mesh.position.lerpVectors(frames[i][0],frames[j][0],f-i);mesh.quaternion.slerpQuaternions(frames[i][1],frames[j][1],f-i)}
- R.render(scene,cam);return f<len-1}
-show(0);let t0;new BroadcastChannel("com.zombie.sheet").postMessage({id:m.id,ms:len/.06});
-requestAnimationFrame(function tick(t){t0??=t;
- if(show(t-t0))requestAnimationFrame(tick);else{head.textContent=`${m.who} | ${m.total}`;sub.textContent=m.detail}});
+  return a=>{const r=a.clone().sub(f.c);return[.5+r.dot(Rt)/rad/2,.5+r.dot(U)/rad/2]};
+ }
+ const cache=new Map;
+ let blob;
+ if(!lite){const cv=document.createElement("canvas");cv.width=cv.height=64;const g=cv.getContext("2d"),gr=g.createRadialGradient(32,32,8,32,32,32);
+  gr.addColorStop(0,"rgba(0,0,0,.4)");gr.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=gr;g.fillRect(0,0,64,64);
+  blob={geo:new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),mat:new T.MeshBasicMaterial({map:new T.CanvasTexture(cv),transparent:true,depthWrite:false})}}
+
+ for(const x of dice){const{d,v,F}=x,d4=d.n==4;
+  const labels=Array.from({length:d.n},(_,i)=>d.t=="%"?(i?i*10+"":"00"):d.t=="u"?i+"":i+1+"");
+  const Q=new T.Quaternion().copy(x.body.quaternion),ys=(d4?v:F.map(f=>f.n)).map(a=>a.clone().applyQuaternion(Q).y),top=ys.indexOf(Math.max(...ys)),at=labels.indexOf(d.v);
+  // ช่วงท้ายค่อยๆ จัดให้นอนราบ ลูกที่พิงกันอยู่จะได้อ่านผลออกชัด
+  const up=(d4?v:F.map(f=>f.n))[top].clone().applyQuaternion(Q).normalize(),level=new T.Quaternion().setFromUnitVectors(up,V([0,1,0]));
+  for(let j=0,end=x.frames.length,n=Math.min(end,24);j<n;j++)x.frames[end-n+j][1].premultiply(new T.Quaternion().slerp(level,(j+1)/n));
+  // สลับให้หน้าที่หงายขึ้นตรงกับผลที่สุ่มได้
+  const cell=F.map((_,i)=>i);
+  let look;
+  if(d4){
+   [labels[top],labels[at]]=[labels[at],labels[top]];
+   look=material(F,(f,fi,text)=>{const uvOf=frame(4,v,f);for(const i of f.id){const[a,b]=uvOf(v[i]),X=(a-.5)*256,Y=(.5-b)*256;text(labels[i],128+X*.53,128+Y*.53,Math.atan2(X,-Y),62)}});
+  }else{
+   cell[top]=at;cell[at]=top;
+   // เต๋าชนิดเดียวกันใช้เท็กซ์เจอร์ร่วมกัน ประหยัดหน่วยความจำ
+   const key=d.n+d.t;if(!cache.has(key))cache.set(key,material(F,(f,fi,text)=>text(labels[fi],128,128,0,{6:120,8:80,10:d.t=="%"?64:80,12:90,20:64}[d.n])));
+   look=cache.get(key);
+  }
+  const{cols,rows,mat}=look,pos=[],uv=[];
+  F.forEach((f,fi)=>{const uvOf=frame(d.n,v,f),cx=cell[fi]%cols,cy=Math.floor(cell[fi]/cols);
+   for(let i=1;i<f.id.length-1;i++)for(const z of[f.id[0],f.id[i],f.id[i+1]]){pos.push(...v[z].toArray());const[a,b]=uvOf(v[z]);uv.push((cx+a)/cols,1-(cy+1-b)/rows)}});
+  const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
+  x.mesh=new T.Mesh(geo,mat);scene.add(x.mesh);
+  if(edges)x.mesh.add(x.lines=new T.LineSegments(new T.EdgesGeometry(geo,10),edges));
+  if(blob){x.blob=new T.Mesh(blob.geo,blob.mat);scene.add(x.blob)}
+ }
+
+ const len=dice[0].frames.length;
+ function show(ms){const f=Math.max(0,Math.min(len-1,ms*.06)),i=Math.floor(f),j=Math.min(len-1,i+1);
+  for(const{mesh,frames,blob}of dice){mesh.position.lerpVectors(frames[i][0],frames[j][0],f-i);mesh.quaternion.slerpQuaternions(frames[i][1],frames[j][1],f-i);
+   if(blob){blob.position.set(mesh.position.x+.18,.02,mesh.position.z+.22);blob.scale.setScalar(1+Math.min(mesh.position.y,8)*.08)}}
+  R.render(scene,cam);return f<len-1}
+ // ลูกที่ถูกตัดทิ้ง (Adv/Dis) จางลง ให้เห็นว่านับลูกไหน
+ function fadeDropped(){
+  const dropped=dice.filter(x=>x.d.x);if(!dropped.length)return;
+  for(const x of dropped){x.mesh.material=x.mesh.material.clone();x.mesh.material.transparent=true;x.mesh.material.opacity=.32;if(x.lines)x.mesh.remove(x.lines)}
+  R.render(scene,cam);
+ }
+ show(0);report(len/.06);
+ let t0;requestAnimationFrame(function tick(t){t0??=t;
+  if(show(t-t0))requestAnimationFrame(tick);else{fadeDropped();finish()}});
+}
+// เครื่องที่เปิด 3D ไม่ได้ ก็ยังเห็นผลทอย
+roll3d().catch(e=>{console.error(e);report(0);finish()});
 </script>

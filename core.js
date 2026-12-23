@@ -2,11 +2,10 @@ export const NS="com.zombie.sheet";
 export const S=["STR","DEX","CON","INT","WIS","CHA"];
 export const D=[4,6,8,10,12,20,100];
 export const REQ=NS+"/req";
-export const UI={"หอสมุด":["#1f2233","#2b2f45","#f3ead7","#d9b25f","#a8802c","#8e3b46","#f3ead7"],"กระดาษหนัง":["#e9dcc0","#f6edd8","#3b2a1a","#8a3b22","#56702f","#8a2f1f","#fdf8ea"],"ป่าลึก":["#152219","#213527","#e6f0dc","#8fbf6a","#4f8f37","#a4562f","#e6f0dc"],"โลหิต":["#1d0f12","#32181d","#f6e3e0","#e0525e","#c22f42","#5d4a55","#f6e3e0"],"ทะเล":["#0e2230","#163447","#e0f2f7","#4fc3d9","#178a88","#b8544f","#e0f2f7"],"ซากุระ":["#fbeaf0","#fff6f9","#4a2434","#c2507a","#c2507a","#6e5a8c","#ffffff"]};
 export const mod=s=>s<=8?-1:s<=12?0:s<=15?1:s<=17?2:s<=19?3:4+Math.floor((s-20)/3);
 export const sg=n=>(n<0?"":"+")+n;
 export const newChar=()=>({name:"ตัวละครใหม่",img:"",stats:Object.fromEntries(S.map(k=>[k,10])),buff:{},presets:[]});
-export const newState=()=>({chars:[newChar()],cur:0,ui:"หอสมุด",die:"#6b7080",num:"#ffffff",full:true,gmod:0,adv:0});
+export const newState=()=>({chars:[newChar()],cur:0,ui:"หอสมุด",die:"#6b7080",num:"#ffffff",pat:"grain",gfx:"auto",full:true,gmod:0,adv:0});
 const rnd=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n+1;
 function one(s){
  if(s==100){const t=rnd(10)-1,o=rnd(10)-1;return{s,v:t*10+o||100,p:[{n:10,t:"%",v:t?t*10+"":"00"},{n:10,t:"u",v:o+""}]}}
@@ -27,6 +26,8 @@ export function parse(f){
  if(!count||count>30)return{err:"ต้องมีเต๋า 1 ถึง 30 ลูก"};
  return{pool:[...pool],stats,flat};
 }
+// d20 ลูกเดียวที่นับผล: ออก 20 = คริ, ออก 1 = พลาดหนัก
+const crit=dice=>{const k=dice.filter(d=>!d.x&&d.s==20&&d.g>0);return k.length!=1?"":k[0].v==20?"crit":k[0].v==1?"fumble":""};
 export function makeRoll({st,rule,who,label,pool,bonus,note=sg(bonus),hidden}){
  const a=st.adv,set=extra=>pool.flatMap(([k,c])=>c?Array.from({length:c+extra},()=>({...one(Math.abs(k)),k,g:Math.sign(k)})):[]);
  let dice;
@@ -36,15 +37,18 @@ export function makeRoll({st,rule,who,label,pool,bonus,note=sg(bonus),hidden}){
  if(!dice.length)return;
  const total=sum(dice)+bonus,tag=d=>(d.g<0?"−":"")+(pool.length>1?`d${d.s}:`:"")+d.v;
  const detail=`${label}: ${total}  [${dice.map(d=>d.x?`(ตัด ${tag(d)})`:tag(d)).join(", ")}] ${note}${a?a>0?" Adv":" Dis":""}${hidden?" (ลับ)":""}`;
- return{id:crypto.randomUUID(),who,label,total,detail,hidden,dice:dice.flatMap(d=>d.p),col:[st.die,st.num],full:st.full};
+ return{id:crypto.randomUUID(),who,label,total,detail,hidden,dice:dice.flatMap(d=>d.x?d.p.map(p=>({...p,x:1})):d.p),col:[st.die,st.num],pat:st.pat||"solid",crit:crit(dice),full:st.full};
 }
 // คำขอที่ไม่มีเต๋า (เช่น str) จะใช้เต๋าสเตตัสของห้อง
 export const withDie=(f,room)=>/d\d/.test(f)?f:`${room?.count||1}d${room?.die||20}+${f}`;
-export function reqRoll(f,{st,room,who}){
- const c=st.chars[st.cur],x=parse(withDie(f,room));if(x.err)return;
+export function bonusOf(st,c,x){
  const parts=x.stats.map(([g,n])=>[n,g*sm(c,n)]),bonus=parts.reduce((t,[,v])=>t+v,x.flat+st.gmod);
  const note=[...parts.map(([n,v])=>`${n} ${sg(v)}`),x.flat&&sg(x.flat),st.gmod&&`Modify ${sg(st.gmod)}`].filter(Boolean).join(", ");
- return makeRoll({st,rule:room?.rule||"total",who,label:`${c.name} ${f.toUpperCase()}`,pool:x.pool,bonus,note});
+ return{bonus,note};
+}
+export function reqRoll(f,{st,room,who}){
+ const c=st.chars[st.cur],x=parse(withDie(f,room));if(x.err)return;
+ return makeRoll({st,rule:room?.rule||"total",who,label:`${c.name} ${f.toUpperCase()}`,pool:x.pool,...bonusOf(st,c,x)});
 }
 // คิวแอนิเมชัน: เล่นของคนก่อนจนจบแล้วค่อยเล่นอันถัดไป
 export function player(open,close){

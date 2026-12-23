@@ -1,1 +1,1 @@
-{"name":"Character Sheet & 3D Dice","version":"1.0.0","manifest_version":1,"background_url":"/owlbear-sheet/background.html","action":{"title":"Character Sheet","icon":"/owlbear-sheet/icon.svg","popover":"/owlbear-sheet/index.html","width":390,"height":640}}
+{"name":"Character Sheet & 3D Dice","version":"1.1.0","manifest_version":1,"background_url":"/owlbear-sheet/background.html","action":{"title":"Character Sheet","icon":"/owlbear-sheet/icon.svg","popover":"/owlbear-sheet/index.html","width":390,"height":640}}
