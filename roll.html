@@ -5,7 +5,7 @@
 import * as T from "https://esm.sh/three@0.160.0";
 import * as C from "https://esm.sh/cannon-es@0.20.0";
 const m=JSON.parse(decodeURIComponent(location.hash.slice(1))),W=innerWidth,H=innerHeight,big=!!m.full,px=big?Math.max(40,Math.min(55,W/9)):34,w=W/px,h=H/px;
-if(!big)document.body.style.background="#1c1b1f";
+if(!big)document.body.style.background=m.bg||"#1c1b1f";
 const [head,sub]=document.querySelector("#out").children;head.textContent=`${m.who} กำลังทอย…`;
 const R=new T.WebGLRenderer({alpha:true,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(W,H);document.body.prepend(R.domElement);
 const scene=new T.Scene(),cam=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.1,100);cam.position.set(0,30,0);cam.up.set(0,0,-1);cam.lookAt(0,0,0);
@@ -63,7 +63,7 @@ const len=dice[0].frames.length;
 function show(ms){const f=Math.max(0,Math.min(len-1,ms*.06)),i=Math.floor(f),j=Math.min(len-1,i+1);
  for(const{mesh,frames}of dice){mesh.position.lerpVectors(frames[i][0],frames[j][0],f-i);mesh.quaternion.slerpQuaternions(frames[i][1],frames[j][1],f-i)}
  R.render(scene,cam);return f<len-1}
-show(0);let t0;
+show(0);let t0;new BroadcastChannel("com.zombie.sheet").postMessage({id:m.id,ms:len/.06});
 requestAnimationFrame(function tick(t){t0??=t;
  if(show(t-t0))requestAnimationFrame(tick);else{head.textContent=`${m.who} | ${m.total}`;sub.textContent=m.detail}});
 </script>
