@@ -19,6 +19,7 @@ img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:2px solid 
 .sw[aria-pressed=true] span{padding:0 44px 0 0}
 @media(prefers-reduced-motion:reduce){.sw,.sw i{transition:none}}
 summary{cursor:pointer;margin:8px 0}
+small{display:block;font-size:11px;opacity:.7}.pre{display:flex;gap:6px;margin:6px 0}.pre>:first-child{flex:1;text-align:left}#pname,#pf{box-sizing:border-box;width:100%;margin:4px 0;padding:8px}#pf{font-size:18px}
 </style><div id="app">กำลังเชื่อมต่อ Owlbear…</div>
 <script type="module">
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
@@ -29,7 +30,7 @@ const mod=s=>s<=8?-1:s<=12?0:s<=15?1:s<=17?2:s<=19?3:4+Math.floor((s-20)/3);
 const sg=n=>(n<0?"":"+")+n,$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const newChar=()=>({name:"ตัวละครใหม่",img:"",stats:Object.fromEntries(S.map(k=>[k,10])),buff:{},presets:[]});
-let st,key,who,gm,room={},making=false,last="";
+let st,key,who,gm,room={},ed=null,last="";
 const cfg=()=>({die:20,count:1,rule:"total",allowFull:true,...room});
 const save=()=>{try{localStorage.setItem(key,JSON.stringify(st))}catch{last="บันทึกไม่ได้: พื้นที่เบราว์เซอร์เต็มหรือถูกบล็อก"}};
 const rnd=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n+1;
@@ -37,16 +38,51 @@ function one(s){
  if(s==100){const t=rnd(10)-1,o=rnd(10)-1;return{s,v:t*10+o||100,p:[{n:10,t:"%",v:t?t*10+"":"00"},{n:10,t:"u",v:o+""}]}}
  const v=rnd(s);return{s,v,p:[{n:s,t:"",v:v+""}]}
 }
-const sum=a=>a.reduce((n,d)=>n+(d.x?0:d.v),0);
-function roll(label,pool,bonus){
- const a=st.adv,set=extra=>Object.entries(pool).flatMap(([s,c])=>c?Array.from({length:c+extra},()=>one(+s)):[]);
+const sum=a=>a.reduce((n,d)=>n+(d.x?0:d.g*d.v),0);
+const sm=(c,k)=>mod(c.stats[k]+(c.buff[k]||0));
+const fx=p=>p.f??D.filter(s=>p.dice[s]).map(s=>p.dice[s]+"d"+s).join("+");
+function parse(f){
+ const s=f.toLowerCase().replace(/\s+/g,"").replace(/−/g,"-"),T="(\\d*d\\d+|\\d+|str|dex|con|int|wis|cha)";
+ if(!new RegExp(`^[+-]?${T}([+-]${T})*$`).test(s))return{err:s?"สูตรยังไม่ถูก ตัวอย่าง: 1d10+2d4+str+1":"พิมพ์สูตร หรือกดปุ่มด้านล่าง"};
+ const pool=new Map,stats=[];let flat=0,count=0;
+ for(const[,op,t]of s.matchAll(new RegExp("([+-]?)"+T,"g"))){
+  const g=op=="-"?-1:1,m=t.match(/^(\d*)d(\d+)$/);
+  if(m){const n=m[1]?+m[1]:1,k=g*m[2];if(!D.includes(+m[2]))return{err:`ไม่มี d${m[2]} ใช้ได้: d${D.join(" d")}`};count+=n;pool.set(k,(pool.get(k)||0)+n)}
+  else if(isNaN(t))stats.push([g,t.toUpperCase()]);
+  else flat+=g*t;
+ }
+ if(!count||count>30)return{err:"ต้องมีเต๋า 1 ถึง 30 ลูก"};
+ return{pool:[...pool],stats,flat};
+}
+function info(c,f){
+ const x=parse(f);if(x.err)return x.err;
+ let lo=x.flat,hi=x.flat;
+ const t=x.pool.map(([k,n])=>{const s=Math.abs(k);lo+=k>0?n:-n*s;hi+=k>0?n*s:-n;return`${k<0?"−":"+"} ${n}d${s}`});
+ for(const[g,k]of x.stats){const v=g*sm(c,k);lo+=v;hi+=v;t.push(`${g<0?"−":"+"} ${k} (${sg(sm(c,k))})`)}
+ if(x.flat)t.push(`${x.flat<0?"−":"+"} ${Math.abs(x.flat)}`);
+ return`${t.join(" ").replace(/^\+ /,"")} → ได้ ${lo} ถึง ${hi}`;
+}
+function ins(f,t){
+ f=f.replace(/\s+/g,"");
+ if(t[0]=="d"){const m=f.match(new RegExp(`(^|[+-])(\\d*)${t}$`,"i"));if(m)return f.slice(0,m.index)+m[1]+((+m[2]||1)+1)+t;t="1"+t}
+ return !f||/[+-]$/.test(f)?f+t:f+"+"+t;
+}
+function bump(f,n){
+ f=f.replace(/\s+/g,"");
+ const m=f.match(/([+-])(\d+)$/),v=m?(m[1]=="-"?-1:1)*m[2]+n:n;
+ return(m?f.slice(0,m.index):f.replace(/[+-]$/,""))+(v?sg(v):"");
+}
+const chip=(t,l=t)=>`<button data-a="ins" data-k="${t}">${l}</button>`;
+function roll(label,pool,bonus,note=sg(bonus)){
+ const a=st.adv,set=extra=>pool.flatMap(([k,c])=>c?Array.from({length:c+extra},()=>({...one(Math.abs(k)),k,g:Math.sign(k)})):[]);
  let dice;
  if(!a)dice=set(0);
  else if(cfg().rule=="total"){const x=set(0),y=set(0),pickY=a>0?sum(y)>sum(x):sum(y)<sum(x);(pickY?x:y).forEach(d=>d.x=1);dice=[...x,...y]}
- else{dice=set(1);for(const s in pool)if(pool[s])dice.filter(d=>d.s==s).sort((p,q)=>a*(p.v-q.v))[0].x=1}
+ else{dice=set(1);for(const[k,c]of pool)if(c)dice.filter(d=>d.k==k).sort((p,q)=>a*p.g*(p.v-q.v))[0].x=1}
  if(!dice.length)return;
  const total=sum(dice)+bonus;
- last=`${label}: ${total}  [${dice.map(d=>d.x?`(ตัด ${d.v})`:d.v).join(", ")}] ${sg(bonus)}${a?a>0?" Adv":" Dis":""}`;
+ const tag=d=>(d.g<0?"−":"")+(pool.length>1?`d${d.s}:`:"")+d.v;
+ last=`${label}: ${total}  [${dice.map(d=>d.x?`(ตัด ${tag(d)})`:tag(d)).join(", ")}] ${note}${a?a>0?" Adv":" Dis":""}`;
  OBR.broadcast.sendMessage(NS+"/roll",{who,label,total,detail:last,dice:dice.flatMap(d=>d.p),col:[st.die,st.num],full:st.full},{destination:"ALL"});
  if($("log"))$("log").textContent=last;
 }
@@ -54,11 +90,11 @@ const opt=(list,sel)=>list.map(([v,l])=>`<option value="${v}" ${v==sel?"selected
 function render(){
  const c=st.chars[st.cur],t=UI[st.ui],r=cfg();
  ["bg","card","tx","ac","adv","dis","knob"].forEach((k,i)=>document.body.style.setProperty("--"+k,t[i]));
- if(making){$("app").innerHTML=`<h3>สร้าง preset</h3><input id="pname" placeholder="ชื่อ เช่น ดาเมจดาบ">${D.map(s=>`<div class="row"><span style="width:50px">d${s}</span><input type="number" min="0" max="10" value="0" id="n${s}"></div>`).join("")}<button data-a="psave">บันทึก preset</button> <button data-a="back">ยกเลิก</button>`;return}
+ if(ed){$("app").innerHTML=`<h3>${ed.i==null?"สร้าง":"แก้ไข"} preset</h3><input id="pname" placeholder="ชื่อ เช่น ดาเมจดาบ" value="${esc(ed.name)}"><input id="pf" aria-label="สูตรทอย" placeholder="1d10+2d4+str+1" value="${esc(ed.f)}" autocapitalize="off" autocomplete="off" spellcheck="false"><p id="pv" aria-live="polite">${esc(info(c,ed.f))}</p><div class="row">${D.map(s=>chip("d"+s)).join("")}</div><div class="row">${S.map(k=>chip(k.toLowerCase(),k)).join("")}</div><div class="row">Modify <button data-a="bump" data-d="-1">−1</button><button data-a="bump" data-d="1">+1</button><button data-a="cut">ลบตัวท้าย</button></div><button data-a="psave">บันทึก preset</button> <button data-a="back">ยกเลิก</button>`;return}
  $("app").innerHTML=`<div class="row"><select id="cur">${opt(st.chars.map((x,i)=>[i,esc(x.name)]),st.cur)}</select><button data-a="add">+ ตัวละคร</button><button data-a="del">ลบ</button></div>
  <div class="row">${c.img?`<img src="${c.img}" alt="">`:""}<div><input id="name" value="${esc(c.name)}"><br><label>ภาพ <input type="file" id="img" accept="image/*" style="width:190px"></label></div></div>
  <div class="grid">${S.map(k=>{const b=c.buff[k]||0,v=c.stats[k]+b;return`<div class="st">${b?`<button class="badge ${b<0?"neg":""}" data-a="clear" data-k="${k}" title="กดเพื่อล้าง">${b>0?"บัฟ":"ดีบัฟ"} ${sg(b)}</button>`:""}<button data-a="stat" data-k="${k}">ทอย ${k}</button><b>${sg(mod(v))}</b><input type="number" data-s="${k}" value="${c.stats[k]}"><div><button data-a="buff" data-k="${k}" data-d="-1">−1</button> <button data-a="buff" data-k="${k}" data-d="1">+1</button></div></div>`}).join("")}</div>
- <div class="row">${c.presets.map((p,i)=>`<span><button data-a="preset" data-k="${i}">${esc(p.name)}</button><button data-a="pdel" data-k="${i}" title="ลบ">×</button></span>`).join("")}<button data-a="new">+ add preset</button></div>
+ <div>${c.presets.map((p,i)=>`<div class="pre"><button data-a="preset" data-k="${i}">${esc(p.name)}<small>${esc(fx(p))}</small></button><button data-a="pedit" data-k="${i}">แก้ไข</button><button data-a="pdel" data-k="${i}" title="ลบ">×</button></div>`).join("")}<button data-a="new">+ add preset</button></div>
  <div class="row">Modify <button data-a="g" data-d="-1">−</button><b>${sg(st.gmod)}</b><button data-a="g" data-d="1">+</button></div>
  <div class="adv">${[[1,"adv","ADV"],[-1,"dis","DIS"]].map(([n,cls,l])=>`<button class="sw ${cls}" data-a="adv" data-d="${n}" aria-pressed="${st.adv==n}"><i></i><span>${l}</span></button>`).join("")}</div>
  <label><input type="checkbox" id="full" ${st.full?"checked":""} ${r.allowFull?"":"disabled"}> ทอยเต็มจอ${r.allowFull?"":" (GM ปิดไว้)"}</label>
@@ -69,8 +105,9 @@ function render(){
 let armed;
 function click(e){
  const b=e.target.closest("[data-a]");if(!b)return;const{a,k,d}=b.dataset,c=st.chars[st.cur];
- if(a=="stat"){const r=cfg();return roll(`${c.name} ${k}`,{[r.die]:r.count},mod(c.stats[k]+(c.buff[k]||0))+st.gmod)}
- if(a=="preset"){const p=c.presets[k];return roll(`${c.name} ${p.name}`,p.dice,st.gmod)}
+ if(a=="stat"){const r=cfg();return roll(`${c.name} ${k}`,[[r.die,r.count]],mod(c.stats[k]+(c.buff[k]||0))+st.gmod)}
+ if(a=="preset"){const p=c.presets[k],x=parse(fx(p));if(x.err)return;const parts=x.stats.map(([g,n])=>[n,g*sm(c,n)]),bonus=parts.reduce((t,[,v])=>t+v,x.flat+st.gmod),note=[...parts.map(([n,v])=>`${n} ${sg(v)}`),x.flat&&sg(x.flat),st.gmod&&`Modify ${sg(st.gmod)}`].filter(Boolean).join(", ");return roll(`${c.name} ${p.name}`,x.pool,bonus,note)}
+ if(a=="ins"||a=="bump"||a=="cut"){const i=$("pf");i.value=a=="ins"?ins(i.value,k):a=="bump"?bump(i.value,+d):i.value.replace(/[+-]\s*$/,"").replace(/[+-]?[^+-]*$/,"");$("pv").textContent=info(c,i.value);return}
  if(a=="adv"){st.adv=st.adv==+d?0:+d;document.querySelectorAll(".sw").forEach(x=>x.setAttribute("aria-pressed",x.dataset.d==st.adv));return save()}
  if(a=="add")st.cur=st.chars.push(newChar())-1;
  if(a=="del"){if(armed!=c){armed=c;b.textContent="กดอีกครั้งเพื่อลบ";return}st.chars.splice(st.cur,1);if(!st.chars.length)st.chars=[newChar()];st.cur=0}
@@ -78,14 +115,15 @@ function click(e){
  if(a=="clear")c.buff[k]=0;
  if(a=="g")st.gmod+=+d;
  if(a=="pdel")c.presets.splice(k,1);
- if(a=="new")making=true;
- if(a=="back")making=false;
- if(a=="psave"){const dice=Object.fromEntries(D.map(s=>[s,Math.max(0,Math.min(10,Math.floor($("n"+s).value)||0))]));if(!Object.values(dice).some(x=>x))return;c.presets.push({name:$("pname").value.trim()||"preset",dice});making=false}
+ if(a=="new")ed={i:null,name:"",f:""};
+ if(a=="pedit")ed={i:+k,name:c.presets[k].name,f:fx(c.presets[k])};
+ if(a=="back")ed=null;
+ if(a=="psave"){const f=$("pf").value.replace(/\s+/g,"").toLowerCase(),x=parse(f);if(x.err){$("pv").textContent=x.err;return}const p={name:$("pname").value.trim()||"preset",f};ed.i==null?c.presets.push(p):c.presets[ed.i]=p;ed=null}
  save();render();
 }
 async function change(e){
  const el=e.target,c=st.chars[st.cur],v=el.value,open=["th","gm"].filter(i=>$(i)?.open);
- if(making)return;
+ if(ed)return;
  if(["count","sides","rule","allow"].includes(el.id)){room={...cfg(),count:Math.max(1,Math.min(10,+$("count").value||1)),die:+$("sides").value,rule:$("rule").value,allowFull:$("allow").checked};await OBR.room.setMetadata({[NS]:room})}
  else if(el.dataset.s)c.stats[el.dataset.s]=Math.round(+v)||0;
  else if(el.id=="cur")st.cur=+v;
@@ -101,7 +139,7 @@ OBR.onReady(async()=>{
  who=name;gm=role=="GM";key=NS+":"+OBR.player.id;room=meta[NS]||{};
  try{st=JSON.parse(localStorage.getItem(key))}catch{}
  st||={chars:[newChar()],cur:0,ui:"หอสมุด",die:"#6b7080",num:"#ffffff",full:true,gmod:0,adv:0};
- OBR.room.onMetadataChange(m=>{room=m[NS]||{};if(!making)render()});
- document.onclick=click;document.onchange=change;render();
+ OBR.room.onMetadataChange(m=>{room=m[NS]||{};if(!ed)render()});
+ document.onclick=click;document.onchange=change;document.oninput=e=>{if(e.target.id=="pf")$("pv").textContent=info(st.chars[st.cur],e.target.value)};render();
 });
 </script>
