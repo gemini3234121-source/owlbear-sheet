@@ -58,19 +58,27 @@ export function reqRoll(f,{st,room,who}){
  const c=st.chars[st.cur],x=parse(withDie(f,room));if(x.err)return;
  return makeRoll({st,rule:room?.rule||"total",who,label:`${c.name} ${f.toUpperCase()}`,pool:x.pool,...bonusOf(st,c,x)});
 }
-// คิวแอนิเมชัน: เล่นของคนก่อนจนจบแล้วค่อยเล่นอันถัดไป
+// คิวแอนิเมชัน: เล่นทีละอัน ถ้ามีคนอื่นรอคิวอยู่จะเล่นเร็วขึ้นและไม่ค้างผลนาน
 export function player(open,close){
- const q=[],seen=new Set,ch=new BroadcastChannel(NS);let busy=false,wake;
+ const q=[],seen=new Set,ch=new BroadcastChannel(NS);let busy=false,wake,hurry;
  ch.onmessage=e=>wake?.(e.data);
  return async data=>{
   data.id||=crypto.randomUUID();if(seen.has(data.id))return;
-  seen.add(data.id);q.push(data);if(busy)return;busy=true;
+  seen.add(data.id);q.push(data);if(busy){hurry?.();return}busy=true;
   while(q.length){const m=q.shift();
    try{
-    const done=new Promise(res=>{const t=setTimeout(res,15000);wake=d=>{if(d.id==m.id){clearTimeout(t);setTimeout(res,d.ms+2500)}}});
+    m.fast=q.length>0;
+    const gap=m.crit?1500:700; // เวลาค้างผลเมื่อมีคิว
+    const done=new Promise(res=>{
+     let hold,stopAt;const limit=setTimeout(res,12000);
+     const finishIn=ms=>{clearTimeout(hold);hold=setTimeout(()=>{clearTimeout(limit);res()},ms)};
+     wake=d=>{if(d.id==m.id){stopAt=Date.now()+d.ms;finishIn(d.ms+(q.length?gap:2000))}};
+     hurry=()=>{if(stopAt)finishIn(Math.max(0,stopAt+gap-Date.now()))};
+    });
     if(await open(m)===false)continue;
     await done;await close();
    }catch(e){console.error(e)}
+   finally{wake=hurry=undefined}
   }
   busy=false;
  };
