@@ -9,7 +9,7 @@ export const showFormula=f=>f.replace(/str|dex|con|int|wis|cha/g,k=>k.toUpperCas
 export const say=(text,kind="WARNING")=>OBR.notification.show(text,kind);
 export const tokenName=i=>i.text?.plainText?.trim()||i.name||"ตัวละคร";
 // จอแคบ: หน้าชีทกับหน้าต่าง Initiative จะทับกัน
-export const cramped=async()=>await OBR.viewport.getWidth()<(await OBR.action.getWidth()||390)+270;
+export const cramped=async()=>await OBR.viewport.getWidth()<(await OBR.action.getWidth()||390)+340;
 
 export function readInit(meta={}){
  const list=Object.entries(meta).filter(([k,v])=>k.startsWith(ENTRY)&&v).map(([k,v])=>({...v,id:k.slice(ENTRY.length)}))
