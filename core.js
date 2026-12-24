@@ -4,7 +4,8 @@ export const D=[4,6,8,10,12,20,100];
 export const REQ=NS+"/req";
 export const mod=s=>s<=8?-1:s<=12?0:s<=15?1:s<=17?2:s<=19?3:4+Math.floor((s-20)/3);
 export const sg=n=>(n<0?"":"+")+n;
-export const newChar=()=>({name:"ตัวละครใหม่",img:"",stats:Object.fromEntries(S.map(k=>[k,10])),buff:{},presets:[]});
+export const DEFNAME="ตัวละครใหม่";
+export const newChar=()=>({id:crypto.randomUUID(),name:DEFNAME,img:"",stats:Object.fromEntries(S.map(k=>[k,10])),buff:{},presets:[]});
 export const newState=()=>({chars:[newChar()],cur:0,ui:"หอสมุด",die:"#6b7080",num:"#ffffff",pat:"grain",gfx:"auto",full:true,snd:true,sfx:true,gmod:0,adv:0});
 const rnd=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n+1;
 function one(s){

@@ -1,0 +1,160 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Initiative</title>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@300;500&family=Trirong:wght@700&display=swap" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+<style>
+html,body{background:transparent}
+#win{display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--bg) var(--pat);border:1.5px solid var(--ac);border-radius:20px}
+.bar{flex:none;width:100%;min-height:41px;justify-content:flex-start;gap:8px;padding:0 12px;border:0;border-radius:0;background:transparent;font:700 15px var(--display)}
+.bar .t{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bar small{font:300 12px Mitr,sans-serif}
+.bar.primary{background:var(--ac);color:var(--bg)}
+.scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+ol{list-style:none;margin:0;padding:0 6px 4px;display:grid;gap:3px}
+.row{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;padding:2px 12px 2px 3px;border:1.5px solid transparent;border-radius:99px;background:color-mix(in srgb,var(--card) 80%,transparent);text-align:left}
+.row:not(.cur):hover{border-color:var(--line)}
+.row.cur{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 34%,var(--card));box-shadow:inset 4px 0 0 var(--ac);font-weight:500}
+.row.dim>.ava,.row.dim>.nm{opacity:.5}
+.row .ava{width:34px;height:34px;font-size:15px;border-width:1.5px}
+.row .nm{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.row b{font:700 19px var(--display)}
+.row .ico{width:15px;height:15px;opacity:.6}
+.tools{display:flex;gap:4px;padding:4px 2px 4px}
+.tools input{flex:1;width:0;min-height:38px;text-align:center}
+.tools button{min-height:38px;width:42px;padding:0}
+.foot{flex:none;display:grid;gap:5px;padding:0 6px}
+.foot>:first-child{margin-top:2px}
+.foot>:last-child{margin-bottom:6px}
+.foot button{min-height:40px;padding:0 8px}
+.foot small{text-align:center;line-height:1.35;padding:0 4px}
+.turns{display:grid;grid-template-columns:46px 1fr;gap:5px}
+.two{gap:5px}
+.two button{font-size:12px;min-height:34px!important}
+</style>
+<div id="win" hidden></div>
+
+<script type="module">
+import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
+import{NS}from"./core.js";
+import{applyTheme}from"./themes.js";
+import{relaySpeaker}from"./sound.js";
+import{MIN,WIN,CMD,readInit,writeEntry,loadState,formulaOf,showFormula,say,charEntry,commit,markRolling,rollingLeft,showWindow,startCombat,step,endCombat,recall,removeEntry}from"./init.js";
+
+const $win=document.getElementById("win");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const I={
+ swords:'<path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5L18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/>',
+ down:'<path d="M6 9l6 6 6-6"/>',up:'<path d="M6 15l6-6 6 6"/>',prev:'<path d="M15 6l-6 6 6 6"/>',next:'<path d="M9 6l6 6-6 6"/>',
+ eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+ eyeoff:'<path d="M3 3l18 18M10.6 5.1L12 5c6 0 10 7 10 7a18 18 0 0 1-3 3.8M6.5 6.6C3.7 8.4 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1M9.9 10a3 3 0 0 0 4 4.2"/>',
+ trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
+};
+const ico=n=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const avatar=e=>e.img?`<img class="ava" src="${esc(e.img)}" alt="">`:`<span class="ava" aria-hidden="true">${esc([...e.n.trim()].find(x=>!"เแโใไ".includes(x))||"?")}</span>`;
+
+let pid,gm,who,st,room={},init=readInit(),open=null,armed="",armTimer,busyTimer,lastTurn,height=0,job=Promise.resolve();
+const cur=()=>st.chars[st.cur];
+const rolled=()=>init.list.some(e=>e.p==pid&&e.c==cur().id&&e.s!=null);
+// คำสั่งทำทีละอย่าง กดรัวๆ จะได้ไม่ทับกัน
+const run=fn=>job=job.then(fn).catch(e=>{console.error(e);say(e.message||"ทำรายการไม่สำเร็จ","ERROR")});
+
+function render(){
+ const{combat,list}=init,min=!!localStorage.getItem(MIN),on=!!combat?.on;
+ const seen=list.filter(e=>gm||!e.h||e.p==pid),turn=list.find(e=>e.id==combat?.turn);
+ const need=!gm&&!rolled(),myTurn=!gm&&turn?.p==pid,turnName=turn&&(seen.includes(turn)?turn.n:"???");
+ // เต๋ายังกลิ้งอยู่: ล็อกปุ่มไว้ก่อน
+ const busy=need&&rollingLeft(cur().id);clearTimeout(busyTimer);if(busy)busyTimer=setTimeout(draw,busy+50);
+ const draft=document.activeElement?.id=="score"?document.activeElement.value:null;
+ const title=!min?"Initiative":need?"ทอย Initiative!":myTurn?"ตาคุณแล้ว!":turn?"ตา "+turnName:"Initiative";
+ const bar=`<button class="bar ${min&&(need||myTurn)?"primary":""}" data-a="min" aria-expanded="${!min}" title="${min?"กางหน้าต่าง":"ย่อหน้าต่าง"}">${ico("swords")}<span class="t">${esc(title)}</span>${!min&&on?`<small>รอบ ${combat.round}</small>`:""}${ico(min?"down":"up")}</button>`;
+ if(min){$win.innerHTML=bar;return}
+
+ const row=e=>{
+  const tag=gm?"button":"div",now=e.id==combat?.turn;
+  return`<li><${tag} class="row ${now?"cur":""} ${e.h?"dim":""}" ${gm?`data-a="row" data-k="${esc(e.id)}" aria-expanded="${open==e.id}"`:""} ${now?'aria-current="true"':""}>${avatar(e)}<span class="nm">${esc(e.n)}</span>${e.h?ico("eyeoff"):""}${e.s==null?"<small>รอทอย</small>":`<b>${e.s}</b>`}</${tag}>${gm&&open==e.id?`<div class="tools"><input id="score" type="number" inputmode="numeric" data-k="${esc(e.id)}" value="${e.s??""}" placeholder="แต้ม" aria-label="แต้ม Initiative ของ ${esc(e.n)}"><button data-a="hide" data-k="${esc(e.id)}" aria-pressed="${!!e.h}" title="${e.h?"แสดงให้ผู้เล่นเห็น":"ซ่อนจากผู้เล่น"}" aria-label="ซ่อนจากผู้เล่น">${ico(e.h?"eyeoff":"eye")}</button><button class="danger" data-a="del" data-k="${esc(e.id)}" title="เอาออก" aria-label="เอาออกจาก Initiative">${ico("trash")}</button></div>`:""}</li>`;
+ };
+ const confirm=(a,label)=>`<button data-a="${a}" class="${armed==a?"primary":"ghost"}">${armed==a?"กดอีกครั้ง":label}</button>`;
+ const mine=list.find(e=>e.id=="c:"+cur().id);
+ let foot="";
+ if(need)foot=`<button class="primary" data-a="roll" ${busy?"disabled":""}>${busy?"กำลังทอย…":"ทอย Initiative"}</button><small>${esc(cur().name)} · ${esc(showFormula(formulaOf(room)))}</small>`;
+ else if(!gm&&mine&&!mine.img)foot=`<small>อยากใช้รูปโทเคน? เปิดเมนูที่โทเคนของคุณ (คอม: คลิกขวา) แล้วเลือก “เพิ่มเข้า Initiative”</small>`;
+ if(gm)foot=on
+  ?`<div class="turns"><button data-a="prev" aria-label="เทิร์นก่อนหน้า">${ico("prev")}</button><button class="primary" data-a="next">${turn?"เทิร์นถัดไป":"เริ่มเทิร์นแรก"}${ico("next")}</button></div><div class="two">${confirm("recall","เรียกทอยใหม่")}${confirm("end","จบ Combat")}</div>`
+  :`<button class="primary" data-a="start">เริ่ม Combat</button>${list.length?confirm("end","ล้างรายชื่อ"):""}`;
+ const empty=gm?"รอผู้เล่นทอย หรือเพิ่มจากเมนูของโทเคน":"ยังไม่มีใครอยู่ในรายการ";
+ const top=$win.querySelector(".scroll")?.scrollTop||0;
+ $win.innerHTML=bar+`<div class="scroll"><ol>${seen.length?seen.map(row).join(""):`<li><small>${empty}</small></li>`}</ol></div><div class="foot">${foot}</div>`;
+ $win.querySelector(".scroll").scrollTop=top;
+ if(draft!=null){const i=$win.querySelector("#score");if(i){i.value=draft;i.focus({preventScroll:true})}}
+}
+
+// ปรับความสูงหน้าต่างให้พอดีรายชื่อ ยาวเกินจอค่อยเลื่อน
+async function fit(){
+ let h=44;
+ if(!localStorage.getItem(MIN)){
+  const[bar,scroll,foot]=$win.children;if(!foot)return;
+  const need=bar.offsetHeight+scroll.firstChild.offsetHeight+foot.offsetHeight+4;
+  h=Math.min(need,Math.max(220,await OBR.viewport.getHeight()-200));
+ }
+ if(h!=height){height=h;await OBR.popover.setHeight(WIN,h)}
+}
+function followTurn(){
+ const box=$win.querySelector(".scroll"),el=$win.querySelector(".row.cur");
+ if(!box||!el||init.combat.turn==lastTurn)return;
+ lastTurn=init.combat.turn;
+ const a=el.getBoundingClientRect(),b=box.getBoundingClientRect();
+ if(a.top<b.top)box.scrollTop-=b.top-a.top;else if(a.bottom>b.bottom)box.scrollTop+=a.bottom-b.bottom;
+}
+async function draw(){render();await fit();followTurn()}
+const theme=()=>{st=loadState(pid);applyTheme(st.ui)};
+
+async function rollInit(){
+ theme();markRolling(cur().id);draw();
+ try{
+  const r=await charEntry({st,c:cur(),room,who});
+  await OBR.broadcast.sendMessage(NS+"/roll",r.m,{destination:"ALL"});
+  await commit(r.id,r.entry,r.m.id);
+ }catch(e){markRolling();draw();throw e}
+}
+
+function click(ev){
+ const b=ev.target.closest("[data-a]");if(!b||b.disabled)return;
+ const{a,k}=b.dataset,e=init.list.find(x=>x.id==k);
+ if(a=="min"){localStorage.getItem(MIN)?localStorage.removeItem(MIN):localStorage.setItem(MIN,"1");return OBR.broadcast.sendMessage(CMD,{cmd:"layout"},{destination:"LOCAL"})}
+ if(a=="row"){open=open==k?null:k;return draw()}
+ if(a=="roll")return rollInit().catch(x=>say(x.message,"ERROR"));
+ if(a=="recall"||a=="end"){
+  clearTimeout(armTimer);
+  if(armed!=a){armed=a;armTimer=setTimeout(()=>{armed="";draw()},3000);return draw()}
+  armed="";open=null;draw();return run(a=="end"?endCombat:recall);
+ }
+ if(a=="start")return run(async()=>{await startCombat();await showWindow()});
+ if(a=="next"||a=="prev")return run(()=>step(a=="next"?1:-1));
+ if(a=="hide"&&e){const{id,...x}=e;return run(()=>writeEntry(id,{...x,h:!x.h}))}
+ if(a=="del"){open=null;return run(()=>removeEntry(k))}
+}
+function change({target:t}){
+ const e=t.id=="score"&&init.list.find(x=>x.id==t.dataset.k);if(!e)return;
+ const{id,...x}=e,s=t.value===""?x.s:Math.round(+t.value);
+ if(s!=x.s)run(()=>writeEntry(id,{...x,s}));
+}
+
+OBR.onReady(async()=>{
+ pid=OBR.player.id;theme();relaySpeaker();
+ const[role,name,meta,scene]=await Promise.all([OBR.player.getRole(),OBR.player.getName(),OBR.room.getMetadata(),OBR.scene.getMetadata()]);
+ gm=role=="GM";who=name;room=meta[NS]||{};init=readInit(scene);
+ $win.hidden=false;await draw();document.fonts.ready.then(fit);
+ OBR.scene.onMetadataChange(m=>{
+  const next=readInit(m);if(JSON.stringify(next)==JSON.stringify(init))return;
+  init=next;draw();
+ });
+ OBR.room.onMetadataChange(m=>{room=m[NS]||{};draw()});
+ // เปลี่ยนตัวละครหรือธีมในหน้าชีท
+ addEventListener("storage",()=>{theme();draw()});
+ document.addEventListener("click",click);
+ document.addEventListener("change",change);
+ document.addEventListener("keydown",e=>{if(e.key=="Enter"&&e.target.id=="score")e.target.blur()});
+});
+</script>

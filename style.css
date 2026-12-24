@@ -61,6 +61,16 @@ body:not([data-view=sheet]) #sheet, body:not([data-view=dice]) #dice, body:not([
 .banner span { flex: 1; min-width: 0; }
 .banner b { font: 700 16px var(--display); }
 
+/* ---------- ปุ่ม Initiative ---------- */
+.initbar { display: flex; gap: 6px; margin-bottom: 10px; }
+.initbar button { min-height: 40px; border-radius: 99px; }
+.initbar > :first-child { min-width: 0; gap: 8px; }
+.initbar span { white-space: nowrap; }
+.initbar small { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.initbar .primary small { color: inherit; }
+.initbar .icon { width: 40px; flex: none; }
+.note { margin: 0; font-size: 12px; color: var(--muted); }
+
 /* ---------- ค่าสเตตัส ---------- */
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .stat { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }

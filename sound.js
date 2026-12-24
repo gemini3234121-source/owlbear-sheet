@@ -110,11 +110,17 @@ export async function playSound(msg){
  try{
   await prepare();
   if(ac?.state=="running")perform(msg);
-  else(relay||=new BroadcastChannel(CH)).postMessage(msg);
+  else(relay||=new BroadcastChannel(CH)).postMessage({...msg,key:crypto.randomUUID()});
  }catch(e){console.error(e)}
 }
-// หน้าชีทเรียกใช้: ปลดล็อกเสียงเมื่อมีคนแตะ และรับเล่นแทนหน้าทอย
+// หน้าชีทและหน้าต่าง Initiative เรียกใช้: ปลดล็อกเสียงเมื่อมีคนแตะ และรับเล่นแทนหน้าทอย
 export function relaySpeaker(){
  for(const type of["pointerup","click","keydown"])addEventListener(type,()=>unlock(),true);
- new BroadcastChannel(CH).onmessage=({data})=>{if(ac?.state=="running")try{perform(data)}catch(e){console.error(e)}};
+ new BroadcastChannel(CH).onmessage=({data})=>{
+  if(ac?.state!="running")return;
+  const play=()=>{try{perform(data)}catch(e){console.error(e)}};
+  if(!navigator.locks)return play();
+  // เปิดพร้อมกันหลายหน้า: หน้าที่คว้าได้ก่อนเล่นหน้าเดียว เสียงจะได้ไม่ซ้อน
+  navigator.locks.request(CH+data.key,{ifAvailable:true},async lock=>{if(lock){play();await new Promise(r=>setTimeout(r,1000))}}).catch(console.error);
+ };
 }
