@@ -17,14 +17,22 @@ canvas{display:block;width:100vw;height:100vh;object-fit:contain}
 .fumble #out{border-color:#ff6b6b;animation:shake .4s}.fumble #total{color:#ff7a7a}
 @keyframes pop{from{transform:scale(.2);opacity:0}}
 @keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+#nat{position:fixed;inset:0;display:none;place-items:center;padding-bottom:60px;pointer-events:none;font:700 clamp(40px,17vmin,130px)/1.1 Trirong,serif;text-shadow:0 0 6px #000,0 4px 18px #000}
+.crit #nat{display:grid;color:#ffd65a;background:radial-gradient(circle,#ffd65a66,transparent 65%);animation:flash 2s forwards}
+.fumble #nat{display:grid;color:#ff7a7a;background:radial-gradient(circle,transparent 30%,#a00000aa);animation:flash 2s forwards}
+#nat b{animation:slam .5s cubic-bezier(.2,1.5,.4,1)}
+@keyframes flash{0%,75%{opacity:1}100%{opacity:0}}
+@keyframes slam{from{transform:scale(3);opacity:0}}
 .spark{position:fixed;width:9px;height:9px;margin:-4px;background:#ffd65a;transform:rotate(45deg);animation:fly 1s cubic-bezier(.1,.7,.4,1) forwards;pointer-events:none}
 .spark:nth-child(3n){background:#fff;width:6px;height:6px}
 @keyframes fly{to{transform:translate(var(--x),var(--y)) rotate(400deg) scale(0);opacity:0}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}.spark{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}.spark,#nat{display:none!important}}
 </style>
+<div id="nat" aria-hidden="true"><b></b></div>
 <div id="out"><div id="line"><span id="who"></span><span id="total"></span></div><div id="sub"></div></div>
 <script type="module">
 import{paint,edgeColor,isLite,lum}from"./themes.js";
+import{soundPrefs,prepare,playSound,HIT_MIN}from"./sound.js";
 const NS="com.zombie.sheet";
 const m=JSON.parse(decodeURIComponent(location.hash.slice(1))),W=innerWidth,H=innerHeight,big=!!m.full;
 let gfx="auto";try{gfx=localStorage.getItem(NS+":gfx")||"auto"}catch{}
@@ -32,11 +40,15 @@ const lite=isLite(gfx);
 if(big||m.tray)document.documentElement.classList.add(big?"big":"tray");if(!big) document.body.style.background=m.bg||"#1c1b1f";
 const $=id=>document.getElementById(id);
 $("who").textContent=`${m.who} กำลังทอย…`;
+// เสียง: ค่าของคนดูเอง และ GM ปิดทั้งห้องได้ (m.sound)
+const snd=m.sound===false?{}:soundPrefs();
 const report=ms=>new BroadcastChannel(NS).postMessage({id:m.id,ms});
 
 function finish(){
  $("who").textContent=m.who;$("total").textContent=m.total;$("sub").textContent=m.detail;
  document.body.classList.add("done",...(m.crit?[m.crit]:[]));
+ $("nat").firstChild.textContent=m.tag||"";
+ if(m.crit&&snd.fx)playSound({fx:m.crit});
  if(m.crit!="crit"||lite)return;
  const box=$("total").getBoundingClientRect(),n=big?36:18,reach=big?220:100;
  for(let i=0;i<n;i++){const s=document.createElement("i"),a=i/n*Math.PI*2,r=reach*(.5+Math.random()*.6);
@@ -45,6 +57,7 @@ function finish(){
 }
 
 async function roll3d(){
+ const ready=snd.dice||snd.fx?prepare():null;
  const[T,C]=await Promise.all([import("https://esm.sh/three@0.160.0"),import("https://esm.sh/cannon-es@0.20.0")]);
  const count=m.dice.length;
  const px=big?Math.max(40,Math.min(55,W/9)):(count>16?24:count>8?28:Math.max(34,Math.min(46,W/10))),w=W/px,h=H/px;
@@ -58,7 +71,7 @@ async function roll3d(){
  const fill=new T.DirectionalLight(0x9db4ff,.6);fill.position.set(6,4,-5);
  scene.add(sun,fill,new T.AmbientLight(0xffffff,1.25));
  const world=new C.World({gravity:new C.Vec3(0,-40,0),allowSleep:true});world.defaultContactMaterial.restitution=.35;world.defaultContactMaterial.friction=.2;
- for(const[x,z,ax,ang]of[[0,0,"x",-1],[-w/2,0,"y",1],[w/2,0,"y",-1],[0,-h/2,"y",0],[0,floor,"y",2]]){const b=new C.Body({mass:0,shape:new C.Plane()});b.position.set(x,0,z);b.quaternion.setFromAxisAngle(new C.Vec3(ax=="x"?1:0,ax=="y"?1:0,0),ang*Math.PI/2);world.addBody(b)}
+ const[table]=[[0,0,"x",-1],[-w/2,0,"y",1],[w/2,0,"y",-1],[0,-h/2,"y",0],[0,floor,"y",2]].map(([x,z,ax,ang])=>{const b=new C.Body({mass:0,shape:new C.Plane()});b.position.set(x,0,z);b.quaternion.setFromAxisAngle(new C.Vec3(ax=="x"?1:0,ax=="y"?1:0,0),ang*Math.PI/2);world.addBody(b);return b});
 
  const V=a=>new T.Vector3(...a),p=(1+5**.5)/2,q=1/p,S=[-1,1];
  const two=(a,b)=>S.flatMap(i=>S.map(j=>[i*a,j*b]));
@@ -90,8 +103,18 @@ async function roll3d(){
   body.quaternion.setFromEuler(Math.random()*7,Math.random()*7,Math.random()*7);
   body.velocity.set(-Math.random()*w*.8,0,-Math.random()*h*.8);body.angularVelocity.set(...[0,0,0].map(()=>Math.random()*30-15));
   world.addBody(body);return{d,v,F,body,frames:[]}});
+ // จดการกระแทกทุกครั้งระหว่างจำลอง เอาไว้เล่นเสียงให้ตรงจังหวะและแรงของลูกนั้น
+ let f=0;
+ const hits=[],recent=new Map,index=new Map(dice.map((x,i)=>[x.body,i]));
+ dice.forEach((x,i)=>x.body.addEventListener("collide",({body:other,contact})=>{
+  const j=index.get(other);if(j<i)return; // เต๋าชนเต๋า นับครั้งเดียว
+  const v=Math.abs(contact.getImpactVelocityAlongNormal());if(v<HIT_MIN)return;
+  const key=i+":"+other.id,prev=recent.get(key);
+  if(prev&&f-prev.f<5){if(prev.f==f)prev.hit[1]=Math.max(prev.hit[1],v);return}
+  const hit=[f*1000/60,v,j!==undefined?2:other===table?0:1,x.d.n];hits.push(hit);recent.set(key,{f,hit});
+ }));
  // จำลองฟิสิกส์ล่วงหน้าเป็นช่วงสั้นๆ แล้วพักให้หน้าจอตอบสนอง
- for(let f=0,since=performance.now();f<480;f++){
+ for(let since=performance.now();f<480;f++){
   world.step(1/60);for(const x of dice)x.frames.push([new T.Vector3().copy(x.body.position),new T.Quaternion().copy(x.body.quaternion)]);
   if(f>60&&dice.every(x=>x.body.sleepState==2))break;
   if(performance.now()-since>12){await new Promise(r=>setTimeout(r));since=performance.now()}
@@ -163,8 +186,9 @@ async function roll3d(){
   for(const x of dropped){x.mesh.material=x.mesh.material.clone();x.mesh.material.transparent=true;x.mesh.material.opacity=.32;if(x.lines)x.mesh.remove(x.lines)}
   R.render(scene,cam);
  }
- show(0);report(len/.06);
- let t0;requestAnimationFrame(function tick(t){t0??=t;
+ show(0);await ready;report(len/.06);
+ let t0;requestAnimationFrame(function tick(t){
+  if(t0===undefined){t0=t;if(snd.dice)playSound({hits,count})}
   if(show(t-t0))requestAnimationFrame(tick);else{fadeDropped();finish()}});
 }
 // เครื่องที่เปิด 3D ไม่ได้ ก็ยังเห็นผลทอย

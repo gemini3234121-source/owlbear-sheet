@@ -32,6 +32,7 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
 import{NS,REQ,S,D,sg,newChar,newState,sm,parse,makeRoll,withDie,bonusOf,reqRoll,player}from"./core.js";
 import{UI,DICE,PATTERN_NAMES,theme,pattern,applyTheme,dieIcon,isLite,lum}from"./themes.js";
+import{relaySpeaker}from"./sound.js";
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
@@ -55,7 +56,7 @@ const ico=n=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</s
 let view="sheet",pick={},hidden=false,rqf="",req=null,drawer=null,opener=null,armed=null,last=null,lastTimer,notice="";
 let st,key,who,gm,room={},canWide=false;
 
-const cfg=()=>({die:20,count:1,rule:"total",allowFull:true,...room});
+const cfg=()=>({die:20,count:1,rule:"total",allowFull:true,allowSound:true,...room});
 const cur=()=>st.chars[st.cur];
 const pending=()=>req&&Date.now()-req.ts<18e5&&(gm||localStorage.getItem(NS+":done")!=req.id);
 const formula=()=>D.filter(s=>pick[s]).map(s=>pick[s]+"d"+s).join("+");
@@ -64,8 +65,10 @@ const fx=p=>p.f??D.filter(s=>p.dice[s]).map(s=>p.dice[s]+"d"+s).join("+");
 const avatar=c=>c.img?`<img class="ava" src="${esc(c.img)}" alt="">`:`<span class="ava" aria-hidden="true">${esc([...c.name.trim()].find(x=>!"เแโใไ".includes(x))||"?")}</span>`;
 const chip=(t,l=t)=>`<button data-a="ins" data-k="${t}">${l}</button>`;
 const opt=(list,sel)=>list.map(([v,l])=>`<option value="${v}" ${v==sel?"selected":""}>${l}</option>`).join("");
+// ค่าที่หน้าทอย (roll.html) ต้องอ่าน
+function saveViewPrefs(){localStorage.setItem(NS+":gfx",st.gfx);localStorage.setItem(NS+":snd",st.snd?"1":"0");localStorage.setItem(NS+":sfx",st.sfx?"1":"0")}
 function save(){
- try{localStorage.setItem(key,JSON.stringify(st));localStorage.setItem(NS+":gfx",st.gfx);notice=""}
+ try{localStorage.setItem(key,JSON.stringify(st));saveViewPrefs();notice=""}
  catch{notice="บันทึกไม่ได้: พื้นที่เบราว์เซอร์เต็มหรือถูกบล็อก"}
 }
 
@@ -132,9 +135,11 @@ function renderThemes(){
  <div class="skins">${Object.entries(DICE).map(([n,s])=>`<button class="skin" data-a="skin" data-k="${n}" aria-pressed="${s.die==st.die&&s.num==st.num&&s.pat==pat}"><img src="${dieIcon(s.die,s.num,s.pat)}" alt=""><span>${n}</span></button>`).join("")}</div>
  <h2>ผสมเอง</h2>
  <div class="panelbox"><label class="field">สีลูก <input type="color" id="die" value="${esc(st.die)}"></label><label class="field">สีเลข <input type="color" id="num" value="${esc(st.num)}"></label><label class="field">ลาย <select id="pat">${opt(Object.entries(PATTERN_NAMES),pat)}</select></label><button data-a="try">ลองทอยดู (เห็นคนเดียว)</button></div>
+ <h2>เสียง</h2>
+ <div class="panelbox"><label class="field">เสียงลูกเต๋า${r.allowSound?"":" (GM ปิดไว้)"} <input type="checkbox" id="snd" ${st.snd?"checked":""} ${r.allowSound?"":"disabled"}></label><label class="field">เสียงเอฟเฟกต์ Nat / 1,1 <input type="checkbox" id="sfx" ${st.sfx?"checked":""} ${r.allowSound?"":"disabled"}></label></div>
  <h2>การแสดงผล</h2>
  <div class="panelbox"><label class="field">ทอยเต็มจอ${r.allowFull?"":" (GM ปิดไว้)"} <input type="checkbox" id="full" ${st.full?"checked":""} ${r.allowFull?"":"disabled"}></label><label class="field">กราฟิก <select id="gfx">${opt([["auto","อัตโนมัติ"],["high","สวยเต็มที่"],["lite","ประหยัดเครื่อง"]],st.gfx)}</select></label></div>
- ${gm?`<h2>ตั้งค่า GM</h2><div class="panelbox"><label class="field">จำนวนเต๋าสเตตัส <input type="number" id="count" min="1" max="10" value="${r.count}" style="width:80px"></label><label class="field">ชนิดเต๋าสเตตัส <select id="sides">${opt(D.map(s=>[s,"d"+s]),r.die)}</select></label><label class="field">กฎ Adv/Dis <select id="rule">${opt([["total","ทอยทั้งชุด 2 ครั้ง"],["extra","เพิ่ม 1 ลูกแล้วตัดออก"]],r.rule)}</select></label><label class="field">อนุญาตเต๋าเต็มจอ <input type="checkbox" id="allow" ${r.allowFull?"checked":""}></label></div>`:""}`;
+ ${gm?`<h2>ตั้งค่า GM</h2><div class="panelbox"><label class="field">จำนวนเต๋าสเตตัส <input type="number" id="count" min="1" max="10" value="${r.count}" style="width:80px"></label><label class="field">ชนิดเต๋าสเตตัส <select id="sides">${opt(D.map(s=>[s,"d"+s]),r.die)}</select></label><label class="field">กฎ Adv/Dis <select id="rule">${opt([["total","ทอยทั้งชุด 2 ครั้ง"],["extra","เพิ่ม 1 ลูกแล้วตัดออก"]],r.rule)}</select></label><label class="field">อนุญาตเต๋าเต็มจอ <input type="checkbox" id="allow" ${r.allowFull?"checked":""}></label><label class="field">อนุญาตเสียงทั้งห้อง <input type="checkbox" id="allowsnd" ${r.allowSound?"checked":""}></label></div>`:""}`;
 }
 function render(){
  applySheet();renderHead();renderBanner();renderSheet();renderDice();renderMods();renderLast();renderNav();
@@ -185,7 +190,7 @@ function savePreset(){
 const tray=player(async m=>{
  if(!trayVisible())return false;
  const el=document.createElement("iframe");el.title="ถาดเต๋า";el.style.colorScheme="normal";
- el.src="roll.html#"+encodeURIComponent(JSON.stringify({...m,full:false,tray:true,bg:"transparent"}));
+ el.src="roll.html#"+encodeURIComponent(JSON.stringify({...m,full:false,tray:true,bg:"transparent",sound:cfg().allowSound}));
  $("screen").replaceChildren(el);
 },()=>{});
 const show=async m=>{if(trayVisible()&&!(m.full&&cfg().allowFull)&&await OBR.action.isOpen())tray(m)};
@@ -256,7 +261,7 @@ function click(e){
 }
 async function change(e){
  const el=e.target,c=cur(),v=el.value;
- if(["count","sides","rule","allow"].includes(el.id)){room={...cfg(),count:Math.max(1,Math.min(10,+$("count").value||1)),die:+$("sides").value,rule:$("rule").value,allowFull:$("allow").checked};return OBR.room.setMetadata({[NS]:room})}
+ if(["count","sides","rule","allow","allowsnd"].includes(el.id)){room={...cfg(),count:Math.max(1,Math.min(10,+$("count").value||1)),die:+$("sides").value,rule:$("rule").value,allowFull:$("allow").checked,allowSound:$("allowsnd").checked};return OBR.room.setMetadata({[NS]:room})}
  // ช่องในแผ่นเลื่อนอัปเดตเฉพาะจุด ถ้าวาดใหม่ทั้งแผ่น การแตะปุ่มถัดไปจะหลุด
  if(el.dataset.s){const k=el.dataset.s;c.stats[k]=Math.round(+v)||0;el.value=c.stats[k];$("smod").textContent=sg(sm(c,k))}
  else if(el.id=="name"){c.name=v;const row=$("drawer").querySelector(".char[aria-pressed=true] .wrap");if(row)row.textContent=v}
@@ -264,7 +269,7 @@ async function change(e){
   const i=await createImageBitmap(el.files[0]),k=Math.min(1,256/Math.max(i.width,i.height)),cv=document.createElement("canvas");
   cv.width=i.width*k;cv.height=i.height*k;cv.getContext("2d").drawImage(i,0,0,cv.width,cv.height);i.close();c.img=cv.toDataURL("image/webp",.8);renderDrawer();
  }
- else if(el.id=="full")st.full=el.checked;
+ else if(["full","snd","sfx"].includes(el.id))st[el.id]=el.checked;
  else if(["die","num","pat"].includes(el.id))st[el.id]=v;
  else if(el.id=="gfx"){st.gfx=v;document.documentElement.classList.toggle("lite",isLite(v))}
  else return;
@@ -275,10 +280,11 @@ OBR.onReady(async()=>{
  const [name,role,meta]=await Promise.all([OBR.player.getName(),OBR.player.getRole(),OBR.room.getMetadata()]);
  who=name;gm=role=="GM";key=NS+":"+OBR.player.id;room=meta[NS]||{};req=meta[REQ];
  try{st=JSON.parse(localStorage.getItem(key))}catch{}
- st||=newState();st.pat??="solid";st.gfx??="auto";
+ st||=newState();st.pat??="solid";st.gfx??="auto";st.snd??=true;st.sfx??=true;
  canWide=matchMedia("(pointer:fine)").matches&&screen.width>=1000;
  document.documentElement.classList.toggle("lite",isLite(st.gfx));
- try{localStorage.setItem(NS+":gfx",st.gfx)}catch{}
+ try{saveViewPrefs()}catch{}
+ relaySpeaker();
  $("boot").hidden=true;$("app").hidden=false;
  setView("sheet");render();
  if(canWide&&st.wide)resize();

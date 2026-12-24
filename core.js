@@ -5,7 +5,7 @@ export const REQ=NS+"/req";
 export const mod=s=>s<=8?-1:s<=12?0:s<=15?1:s<=17?2:s<=19?3:4+Math.floor((s-20)/3);
 export const sg=n=>(n<0?"":"+")+n;
 export const newChar=()=>({name:"ตัวละครใหม่",img:"",stats:Object.fromEntries(S.map(k=>[k,10])),buff:{},presets:[]});
-export const newState=()=>({chars:[newChar()],cur:0,ui:"หอสมุด",die:"#6b7080",num:"#ffffff",pat:"grain",gfx:"auto",full:true,gmod:0,adv:0});
+export const newState=()=>({chars:[newChar()],cur:0,ui:"หอสมุด",die:"#6b7080",num:"#ffffff",pat:"grain",gfx:"auto",full:true,snd:true,sfx:true,gmod:0,adv:0});
 const rnd=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n+1;
 function one(s){
  if(s==100){const t=rnd(10)-1,o=rnd(10)-1;return{s,v:t*10+o||100,p:[{n:10,t:"%",v:t?t*10+"":"00"},{n:10,t:"u",v:o+""}]}}
@@ -27,7 +27,14 @@ export function parse(f){
  return{pool:[...pool],stats,flat};
 }
 // d20 ลูกเดียวที่นับผล: ออก 20 = คริ, ออก 1 = พลาดหนัก
-const crit=dice=>{const k=dice.filter(d=>!d.x&&d.s==20&&d.g>0);return k.length!=1?"":k[0].v==20?"crit":k[0].v==1?"fumble":""};
+// ไม่มี d20 เดี่ยว: ลูกที่นับผลตั้งแต่ 2 ลูกออก 1 หมด (1,1) = พลาดหนัก, ออกสูงสุดหมด (6,6) = คริ
+export function nat(dice){
+ const res=(crit="",tag="")=>({crit,tag}),used=dice.filter(d=>!d.x),d20=used.filter(d=>d.s==20&&d.g>0);
+ if(d20.length==1)return d20[0].v==20?res("crit","NAT 20!"):d20[0].v==1?res("fumble","NAT 1"):res();
+ if(used.length<2||used.some(d=>d.g<0))return res();
+ const tag=used.map(d=>d.v).join(",");
+ return used.every(d=>d.v==1)?res("fumble",tag):used.every(d=>d.v==d.s)?res("crit",tag):res();
+}
 export function makeRoll({st,rule,who,label,pool,bonus,note=sg(bonus),hidden}){
  const a=st.adv,set=extra=>pool.flatMap(([k,c])=>c?Array.from({length:c+extra},()=>({...one(Math.abs(k)),k,g:Math.sign(k)})):[]);
  let dice;
@@ -37,7 +44,7 @@ export function makeRoll({st,rule,who,label,pool,bonus,note=sg(bonus),hidden}){
  if(!dice.length)return;
  const total=sum(dice)+bonus,tag=d=>(d.g<0?"−":"")+(pool.length>1?`d${d.s}:`:"")+d.v;
  const detail=`${label}: ${total}  [${dice.map(d=>d.x?`(ตัด ${tag(d)})`:tag(d)).join(", ")}] ${note}${a?a>0?" Adv":" Dis":""}${hidden?" (ลับ)":""}`;
- return{id:crypto.randomUUID(),who,label,total,detail,hidden,dice:dice.flatMap(d=>d.x?d.p.map(p=>({...p,x:1})):d.p),col:[st.die,st.num],pat:st.pat||"solid",crit:crit(dice),full:st.full};
+ return{id:crypto.randomUUID(),who,label,total,detail,hidden,dice:dice.flatMap(d=>d.x?d.p.map(p=>({...p,x:1})):d.p),col:[st.die,st.num],pat:st.pat||"solid",...nat(dice),full:st.full};
 }
 // คำขอที่ไม่มีเต๋า (เช่น str) จะใช้เต๋าสเตตัสของห้อง
 export const withDie=(f,room)=>/d\d/.test(f)?f:`${room?.count||1}d${room?.die||20}+${f}`;

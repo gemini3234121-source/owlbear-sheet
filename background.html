@@ -16,7 +16,7 @@ OBR.onReady(async()=>{
   const meta=await OBR.room.getMetadata(),big=!!data.full&&(meta[NS]||{}).allowFull!==false;
   // หน้าเต๋าเปิดอยู่: ให้เล่นในถาดแทน
   if(!big&&localStorage.getItem(NS+":view")=="dice"&&await OBR.action.isOpen())return;
-  play({...data,full:big});
+  play({...data,full:big,sound:(meta[NS]||{}).allowSound!==false});
  });
  let req,shown,chain=Promise.resolve();
  const sync=async()=>{
