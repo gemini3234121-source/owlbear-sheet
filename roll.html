@@ -110,7 +110,7 @@ async function roll3d(){
   const j=index.get(other);if(j<i)return; // เต๋าชนเต๋า นับครั้งเดียว
   const v=Math.abs(contact.getImpactVelocityAlongNormal());if(v<HIT_MIN)return;
   const key=i+":"+other.id,prev=recent.get(key);
-  if(prev&&f-prev.f<5){if(prev.f==f)prev.hit[1]=Math.max(prev.hit[1],v);return}
+  if(prev&&f-prev.f<3){if(prev.f==f)prev.hit[1]=Math.max(prev.hit[1],v);return}
   const hit=[f*1000/60,v,j!==undefined?2:other===table?0:1,x.d.n];hits.push(hit);recent.set(key,{f,hit});
  }));
  // จำลองฟิสิกส์ล่วงหน้าเป็นช่วงสั้นๆ แล้วพักให้หน้าจอตอบสนอง
