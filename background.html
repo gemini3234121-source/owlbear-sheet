@@ -1,17 +1,20 @@
 <!doctype html><script type="module">
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
 import{NS,REQ,player}from"./core.js";
+import{record}from"./history.js";
 import{CMD,WIN,MIN,LINK,readInit,writeEntry,loadState,addTokens,link,unlink,tokenName,say,cramped}from"./init.js";
 const full=NS+"/full",mini=NS+"/mini",ask=NS+"/ask";
 const close=()=>Promise.allSettled([OBR.modal.close(full),OBR.popover.close(mini)]);
 const page=(n,d)=>location.pathname.replace(/[^/]*$/,n)+"#"+encodeURIComponent(JSON.stringify(d));
-const corner=async(y,v)=>({anchorReference:"POSITION",anchorPosition:{left:await OBR.viewport.getWidth()-(v=="TOP"?8:60),top:y},transformOrigin:{horizontal:"RIGHT",vertical:v},disableClickAway:true});
+// เว้นขอบขวาให้แถบเครื่องมือแนวตั้งของ Owlbear
+const RIGHT=72;
+const corner=async(y,v)=>({anchorReference:"POSITION",anchorPosition:{left:await OBR.viewport.getWidth()-RIGHT,top:y},transformOrigin:{horizontal:"RIGHT",vertical:v},disableClickAway:true});
 OBR.onReady(async()=>{
  import("https://esm.sh/three@0.160.0");import("https://esm.sh/cannon-es@0.20.0");
  const play=player(async m=>{
   const url=page("roll.html",m);
   if(m.full)await OBR.modal.open({id:full,url,fullScreen:true,hidePaper:true,hideBackdrop:true,disablePointerEvents:true});
-  else await OBR.popover.open({id:mini,url,width:260,height:290,...await corner(await OBR.viewport.getHeight()-16,"BOTTOM")});
+  else await OBR.popover.open({id:mini,url,width:260,height:290,...await corner(await OBR.viewport.getHeight()-72,"BOTTOM")});
  },close);
  const onRoll=async data=>{
   const meta=await OBR.room.getMetadata(),big=!!data.full&&(meta[NS]||{}).allowFull!==false;
@@ -19,13 +22,15 @@ OBR.onReady(async()=>{
   if(!big&&localStorage.getItem(NS+":view")=="dice"&&await OBR.action.isOpen())return;
   play({...data,full:big,sound:(meta[NS]||{}).allowSound!==false});
  };
- OBR.broadcast.onMessage(NS+"/roll",({data})=>onRoll(data));
+ const me=await OBR.player.getConnectionId();
+ // แต่ละเครื่องบันทึกเฉพาะการทอยของตัวเอง
+ OBR.broadcast.onMessage(NS+"/roll",({data,connectionId})=>{if(connectionId==me)record(data);onRoll(data)});
  let req,shown,chain=Promise.resolve();
  const sync=async()=>{
   const id=req&&Date.now()-req.ts<18e5&&localStorage.getItem(NS+":done")!=req.id&&await OBR.player.getRole()!="GM"?req.id:null;
   if(id===shown)return;shown=id;
   await OBR.popover.close(ask);
-  if(id)await OBR.popover.open({id:ask,url:page("request.html",req),width:170,height:44,hidePaper:true,...await corner(64,"TOP")});
+  if(id)await OBR.popover.open({id:ask,url:page("request.html",req),width:170,height:44,hidePaper:true,...await corner(16,"TOP")});
  };
  const update=m=>{if(m)req=m[REQ];chain=chain.then(sync).catch(console.error)};
  OBR.room.onMetadataChange(update);addEventListener("storage",()=>update());
@@ -57,7 +62,10 @@ OBR.onReady(async()=>{
   if(want==winState)return;
   await OBR.popover.close(WIN);
   // เว้นด้านบนไว้ให้ปุ่ม "ขอให้ทอย"
-  if(want)await OBR.popover.open({id:WIN,url:winUrl,width:want=="min"?200:244,height:want=="min"?44:220,hidePaper:true,...await corner(116,"TOP")});
+  if(want){
+   const small=await OBR.viewport.getWidth()<600;
+   await OBR.popover.open({id:WIN,url:winUrl,width:want=="min"?(small?172:200):(small?208:244),height:want=="min"?44:220,hidePaper:true,...await corner(68,"TOP")});
+  }
   winState=want;
  };
  const win=()=>{winChain=winChain.then(syncWin).catch(console.error)};
@@ -67,6 +75,13 @@ OBR.onReady(async()=>{
   later(data.id,data.entry,data.wait).catch(console.error);
  });
  win();
+
+ // หมุนจอหรือย่อขยายหน้าต่างเบราว์เซอร์: จัดตำแหน่งใหม่
+ let lastW=await OBR.viewport.getWidth();
+ setInterval(async()=>{
+  const w=await OBR.viewport.getWidth();if(w==lastW)return;
+  lastW=w;winState="?";win();shown=undefined;update();
+ },1000);
 
  // ---------- เมนูคลิกขวาที่โทเคน ----------
  const icon=n=>new URL(n,location.href).pathname;

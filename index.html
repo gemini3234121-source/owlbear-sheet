@@ -12,6 +12,7 @@
   <div id="banner" aria-live="polite"></div>
   <main id="sheet" class="pane"></main>
   <section id="dice" class="pane" aria-label="เต๋า">
+    <div style="text-align:right;padding:4px 8px 0"><button class="ghost" data-a="hist">ประวัติการทอย</button></div>
     <div id="tray"><div id="felt">
       <div id="screen"></div>
       <div id="empty"><svg viewBox="0 0 66 72" aria-hidden="true"><path d="M33 3L63 20V52L33 69 3 52V20zM33 14L52 49H14zM33 3V14M63 20L33 14 3 20M3 52L14 49 33 69 52 49 63 52M3 20L14 49M63 20L52 49"/></svg><span>ถาดเต๋า</span></div>
@@ -31,6 +32,7 @@
 <script type="module">
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
 import{NS,REQ,S,D,sg,newChar,sm,parse,makeRoll,withDie,bonusOf,reqRoll,player}from"./core.js";
+import{readHistory}from"./history.js";
 import{LINK,readInit,loadState,formulaOf,showFormula,say,tokenName,link,unlink,charEntry,commit,showWindow,startCombat,cramped,markRolling,rollingLeft}from"./init.js";
 import{UI,DICE,PATTERN_NAMES,theme,pattern,applyTheme,dieIcon,isLite,lum}from"./themes.js";
 import{relaySpeaker}from"./sound.js";
@@ -59,7 +61,7 @@ let view="sheet",pick={},hidden=false,rqf="",req=null,drawer=null,opener=null,ar
 let st,key,who,gm,room={},canWide=false;
 let ini=readInit(),sceneReady=false,links={},rolling=false,rollTimer;
 
-const cfg=()=>({die:20,count:1,rule:"total",allowFull:true,allowSound:true,...room});
+const cfg=()=>({die:20,count:1,rule:"total",allowFull:true,allowSound:true,playerCtl:true,...room});
 const cur=()=>st.chars[st.cur];
 const pending=()=>req&&Date.now()-req.ts<18e5&&(gm||localStorage.getItem(NS+":done")!=req.id);
 const formula=()=>D.filter(s=>pick[s]).map(s=>pick[s]+"d"+s).join("+");
@@ -152,7 +154,7 @@ function renderThemes(){
  <div class="panelbox"><label class="field">เสียงลูกเต๋า${r.allowSound?"":" (GM ปิดไว้)"} <input type="checkbox" id="snd" ${st.snd?"checked":""} ${r.allowSound?"":"disabled"}></label><label class="field">เสียงเอฟเฟกต์ Nat / 1,1 <input type="checkbox" id="sfx" ${st.sfx?"checked":""} ${r.allowSound?"":"disabled"}></label></div>
  <h2>การแสดงผล</h2>
  <div class="panelbox"><label class="field">ทอยเต็มจอ${r.allowFull?"":" (GM ปิดไว้)"} <input type="checkbox" id="full" ${st.full?"checked":""} ${r.allowFull?"":"disabled"}></label><label class="field">กราฟิก <select id="gfx">${opt([["auto","อัตโนมัติ"],["high","สวยเต็มที่"],["lite","ประหยัดเครื่อง"]],st.gfx)}</select></label></div>
- ${gm?`<h2>ตั้งค่า GM</h2><div class="panelbox"><label class="field">จำนวนเต๋าสเตตัส <input type="number" id="count" min="1" max="10" value="${r.count}" style="width:80px"></label><label class="field">ชนิดเต๋าสเตตัส <select id="sides">${opt(D.map(s=>[s,"d"+s]),r.die)}</select></label><label class="field">กฎ Adv/Dis <select id="rule">${opt([["total","ทอยทั้งชุด 2 ครั้ง"],["extra","เพิ่ม 1 ลูกแล้วตัดออก"]],r.rule)}</select></label><label class="field">อนุญาตเต๋าเต็มจอ <input type="checkbox" id="allow" ${r.allowFull?"checked":""}></label><label class="field">อนุญาตเสียงทั้งห้อง <input type="checkbox" id="allowsnd" ${r.allowSound?"checked":""}></label></div>`:""}`;
+ ${gm?`<h2>ตั้งค่า GM</h2><div class="panelbox"><label class="field">จำนวนเต๋าสเตตัส <input type="number" id="count" min="1" max="10" value="${r.count}" style="width:80px"></label><label class="field">ชนิดเต๋าสเตตัส <select id="sides">${opt(D.map(s=>[s,"d"+s]),r.die)}</select></label><label class="field">กฎ Adv/Dis <select id="rule">${opt([["total","ทอยทั้งชุด 2 ครั้ง"],["extra","เพิ่ม 1 ลูกแล้วตัดออก"]],r.rule)}</select></label><label class="field">อนุญาตเต๋าเต็มจอ <input type="checkbox" id="allow" ${r.allowFull?"checked":""}></label><label class="field">อนุญาตเสียงทั้งห้อง <input type="checkbox" id="allowsnd" ${r.allowSound?"checked":""}></label><label class="field">ผู้เล่นแก้แต้ม / ข้ามเทิร์นของตัวเอง <input type="checkbox" id="pctl" ${r.playerCtl?"checked":""}></label></div>`:""}`;
 }
 function render(){
  applySheet();renderHead();renderBanner();renderSheet();renderDice();renderMods();renderLast();renderNav();
@@ -179,6 +181,7 @@ function renderDrawer(){
  <h2>แก้ไขตัวที่เลือก</h2><div class="stack"><input id="name" value="${esc(c.name)}" aria-label="ชื่อตัวละคร"><label class="filebtn">เปลี่ยนรูปตัวละคร<input type="file" id="img" accept="image/*"></label>${!sceneReady?"":links[c.id]
   ?`<div class="two"><button data-a="link">เปลี่ยนโทเคน</button><button class="ghost" data-a="unlink">เลิกผูกโทเคน</button></div><p class="note">ผูกกับโทเคน <b>${esc(links[c.id])}</b></p>`
   :`<button data-a="link">ผูกกับโทเคนที่เลือกอยู่</button><p class="note">เลือกโทเคนบนแผนที่ก่อน หรือเปิดเมนูที่โทเคน (คอม: คลิกขวา) แล้วเลือก “ผูกกับตัวละครของฉัน”</p>`}<button class="danger ghost" data-a="del">ลบตัวละครนี้</button></div>`;
+ else if(drawer.type=="hist")p.innerHTML=`${head("ประวัติการทอย")}<div class="stack">${drawer.list.map(u=>`<h2>${esc(u.n)}</h2>${u.r.map(x=>`<p class="note">${new Date(x.t).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"})} · ${esc(x.l)} = <b>${esc(x.v)}</b>${x.c=="crit"?" (คริ)":x.c=="fumble"?" (พลาดหนัก)":""}<br>${esc(x.d)}</p>`).join("")}`).join("")||'<p class="note">ยังไม่มีประวัติ</p>'}</div>`;
  else if(drawer.type=="initf"){const f=formulaOf(room);
   p.innerHTML=`${head("เต๋า Initiative")}<div class="stack"><div class="three">${["1d20+dex","2d6+dex","1d10+dex"].map(x=>`<button class="${x==f?"primary":""}" data-a="fpick" data-k="${x}">${showFormula(x)}</button>`).join("")}</div><input id="initf" value="${esc(f)}" placeholder="เช่น 1d20+dex+2" aria-label="สูตร Initiative" autocapitalize="off" autocomplete="off" spellcheck="false"><p id="fv" class="note" aria-live="polite">ค่าสเตตัสจะใช้ของตัวละครแต่ละคน</p><button class="primary big" data-a="fsave">บันทึกสูตร</button></div>`}
  else if(drawer.type=="stat"){const k=drawer.k,b=c.buff[k]||0,count=(a,label,value)=>`<div class="counter"><span>${label}</span><button data-a="${a}" data-k="${k}" data-d="-1" aria-label="ลด${label}">−</button>${value}<button data-a="${a}" data-k="${k}" data-d="1" aria-label="เพิ่ม${label}">+</button></div>`;
@@ -308,6 +311,7 @@ function click(e){
  if(a=="pedit")return openDrawer({type:"preset",i:+k,name:c.presets[k].name,f:fx(c.presets[k])});
  if(a=="ask")return openDrawer({type:"ask"});
  if(a=="close")return closeDrawer();
+ if(a=="hist")return OBR.room.getMetadata().then(m=>openDrawer({type:"hist",list:readHistory(m)}));
  if(a=="init")return openInit();
  if(a=="initf")return openDrawer({type:"initf"});
  if(a=="fpick")return setFormula(k);
@@ -335,7 +339,7 @@ function click(e){
 }
 async function change(e){
  const el=e.target,c=cur(),v=el.value;
- if(["count","sides","rule","allow","allowsnd"].includes(el.id)){room={...cfg(),count:Math.max(1,Math.min(10,+$("count").value||1)),die:+$("sides").value,rule:$("rule").value,allowFull:$("allow").checked,allowSound:$("allowsnd").checked};return OBR.room.setMetadata({[NS]:room})}
+ if(["count","sides","rule","allow","allowsnd","pctl"].includes(el.id)){room={...cfg(),count:Math.max(1,Math.min(10,+$("count").value||1)),die:+$("sides").value,rule:$("rule").value,allowFull:$("allow").checked,allowSound:$("allowsnd").checked,playerCtl:$("pctl").checked};return OBR.room.setMetadata({[NS]:room})}
  // ช่องในแผ่นเลื่อนอัปเดตเฉพาะจุด ถ้าวาดใหม่ทั้งแผ่น การแตะปุ่มถัดไปจะหลุด
  if(el.dataset.s){const k=el.dataset.s;c.stats[k]=Math.round(+v)||0;el.value=c.stats[k];$("smod").textContent=sg(sm(c,k))}
  else if(el.id=="name"){c.name=v;const row=$("drawer").querySelector(".char[aria-pressed=true] .wrap");if(row)row.textContent=v}
@@ -363,6 +367,7 @@ OBR.onReady(async()=>{
  if(canWide&&st.wide)resize();
  let seen=JSON.stringify([meta[NS],meta[REQ]]);
  OBR.room.onMetadataChange(m=>{
+  if(drawer?.type=="hist"){drawer.list=readHistory(m);renderDrawer()}
   const now=JSON.stringify([m[NS],m[REQ]]);if(now==seen)return;seen=now;
   room=m[NS]||{};req=m[REQ];keepFocus(render);
  });
