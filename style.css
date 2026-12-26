@@ -77,11 +77,27 @@ body:not([data-view=sheet]) #sheet, body:not([data-view=dice]) #dice, body:not([
 .wrench .ico { width: 17px; height: 17px; }
 .initbar .wrench[aria-checked=true] { background: var(--ac); }
 .wrench[aria-checked=true] i { transform: translateX(24px); }
-.edithint { display: none; margin-bottom: 8px; }
-.dc { display: none; max-width: 100%; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--muted); border-radius: 99px; }
-.dc.own { background: var(--soft); color: var(--tx); font-weight: 500; }
-.editing .edithint, .editing .dc, .has-own .dc { display: block; }
-.editing .stat { border: 1px dashed var(--ac); }
+.dc { display: none; max-width: 100%; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; border-radius: 99px; }
+.has-own .dc { display: block; visibility: hidden; }
+.has-own .dc.own { visibility: visible; background: var(--soft); font-weight: 500; }
+.editlabel, .hd, .chg { display: none; }
+.val, .chg { align-items: center; gap: 6px; }
+.val { display: inline-flex; }
+/* ตอนเปิดโหมดแก้ไข */
+#sheet.editing .initbar button:not(.wrench) { display: none; }
+#sheet.editing .editlabel { display: grid; flex: 1; min-width: 0; min-height: 40px; align-content: center; padding: 2px 16px; line-height: 1.25; border-radius: 99px; background: var(--ac); color: var(--bg); }
+#sheet.editing .editlabel b { font-weight: 500; }
+#sheet.editing .editlabel small { color: inherit; }
+#sheet.editing .stat { border: 2px dashed var(--ac); background: var(--soft); }
+#sheet.editing .hex svg { fill: var(--card); stroke-dasharray: 6 4; }
+#sheet.editing .own .hex svg { fill: color-mix(in srgb, var(--ac) 40%, var(--card)); stroke-dasharray: none; }
+#sheet.editing .hex svg .facet, #sheet.editing .hex b, #sheet.editing .val { display: none; }
+#sheet.editing .hd { display: block; position: relative; text-align: center; font: 600 14px/1.15 var(--display); }
+#sheet.editing .dc { visibility: hidden; }
+#sheet.editing .chg { display: inline-flex; }
+#sheet.editing .stat .score { padding: 0 4px; background: var(--ac); color: var(--bg); font: 500 13px Mitr, sans-serif; }
+#sheet.editing .score svg { opacity: 1; }
+#sheet.editing h2, #sheet.editing .presets { opacity: .3; pointer-events: none; }
 
 /* ---------- ค่าสเตตัส ---------- */
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

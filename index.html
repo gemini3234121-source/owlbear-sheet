@@ -121,13 +121,21 @@ function renderBanner(){
 function initBar(){
  const on=ini.combat?.on,need=!gm&&!rolled();
  const label=rolling?"กำลังทอย…":gm?(on?"ดู Initiative":"เริ่ม Combat"):need?"ทอย Initiative":"ดู Initiative";
- return`<div class="initbar"><button class="${on&&need?"primary":""}" data-a="init" ${rolling?"disabled":""}>${ico("swords")}<span>${label}</span><small>${esc(showFormula(formulaOf(room)))}</small></button>${gm?`<button class="icon" data-a="initf" aria-haspopup="dialog" title="ตั้งเต๋า Initiative" aria-label="ตั้งเต๋า Initiative">${ico("edit")}</button>`:""}<button class="wrench" role="switch" aria-checked="${editDice}" data-a="wrench" aria-label="โหมดแก้เต๋าสเตตัส" title="โหมดแก้เต๋าสเตตัส"><i>${ico("wrench")}</i></button></div>`;
+ return`<div class="initbar"><button class="${on&&need?"primary":""}" data-a="init" ${rolling?"disabled":""}>${ico("swords")}<span>${label}</span><small>${esc(showFormula(formulaOf(room)))}</small></button>${gm?`<button class="icon" data-a="initf" aria-haspopup="dialog" title="ตั้งเต๋า Initiative" aria-label="ตั้งเต๋า Initiative">${ico("edit")}</button>`:""}<span class="editlabel"><b>กำลังแก้เต๋าสเตตัส</b><small>แตะช่องที่อยากเปลี่ยน</small></span><button class="wrench" role="switch" aria-checked="${editDice}" data-a="wrench" data-k="w" aria-label="โหมดแก้เต๋าสเตตัส" title="โหมดแก้เต๋าสเตตัส"><i>${ico("wrench")}</i></button></div>`;
 }
 function renderSheet(){
  const c=cur();
- $("sheet").innerHTML=initBar()+`<p class="note edithint">แตะสเตตัสที่อยากเปลี่ยนเต๋า</p><div class="stats ${S.some(k=>c.dice?.[k])?"has-own":""}">${S.map(k=>{const b=c.buff[k]||0;return`<div class="stat ${b>0?"up":b<0?"down":""}"><button class="roll" data-a="stat" data-k="${k}" aria-label="ทอย ${k} ${sg(sm(c,k))}"><span class="key">${k}</span><span class="hex">${HEX}<b>${sg(sm(c,k))}</b></span><span class="dc ${c.dice?.[k]?"own":""}">${esc(statDice(c,k,cfg()))}</span></button><button class="score" data-a="statm" data-k="${k}" aria-label="แก้ค่า ${k}">${c.stats[k]}${b?`<span class="tag ${b<0?"neg":""}">${sg(b)}</span>`:""}${ico("edit")}</button></div>`}).join("")}</div>
+ $("sheet").innerHTML=initBar()+`<div class="stats ${S.some(k=>c.dice?.[k])?"has-own":""}">${S.map(k=>{const b=c.buff[k]||0;return`<div class="stat ${b>0?"up":b<0?"down":""} ${c.dice?.[k]?"own":""}"><button class="roll" data-a="stat" data-k="${k}" aria-label="ทอย ${k} ${sg(sm(c,k))}"><span class="key">${k}</span><span class="hex">${HEX}<b>${sg(sm(c,k))}</b><span class="hd">${esc(statDice(c,k,cfg())).replace(/(?!^)[+-]/g,"<br>$&")}</span></span><span class="dc ${c.dice?.[k]?"own":""}">${esc(statDice(c,k,cfg()))}</span></button><button class="score" data-a="statm" data-k="${k}" aria-label="แก้ค่า ${k}"><span class="val">${c.stats[k]}${b?`<span class="tag ${b<0?"neg":""}">${sg(b)}</span>`:""}${ico("edit")}</span><span class="chg">${ico("wrench")}เปลี่ยนเต๋า</span></button></div>`}).join("")}</div>
  <h2>ชุดทอย</h2>
  <div class="presets">${c.presets.map((p,i)=>`<div class="preset"><button class="go" data-a="preset" data-k="${i}">${ico("die")}<span><b>${esc(p.name)}</b><small>${esc(fx(p))}</small></span></button><button class="icon" data-a="pedit" data-k="${i}" aria-label="แก้ไข ${esc(p.name)}">${ico("edit")}</button></div>`).join("")}<button class="add" data-a="new">+ เพิ่มชุดทอย</button></div>`;
+ syncEdit();
+}
+// สลับหน้าตาชีทตามโหมด โดยไม่วาดใหม่ สวิตช์จะได้เลื่อนนุ่มๆ
+function syncEdit(){
+ const s=$("sheet");s.classList.toggle("editing",editDice);
+ s.querySelector(".wrench").setAttribute("aria-checked",editDice);
+ s.querySelector(".presets").inert=editDice;
+ for(const b of s.querySelectorAll(".stat button")){b.dataset.l??=b.getAttribute("aria-label");b.setAttribute("aria-label",editDice?`เปลี่ยนเต๋า ${b.dataset.k}`:b.dataset.l)}
 }
 function renderDice(){
  $("pad").innerHTML=D.map(s=>`<div class="cell ${pick[s]?"on":""}"><button class="die" data-a="die" data-k="${s}" aria-label="เพิ่ม d${s}"><svg viewBox="0 0 32 32" aria-hidden="true"><polygon points="${PTS[s]}"/></svg><span>d${s}</span></button>${pick[s]?`<span class="count">${pick[s]}</span><button class="minus" data-a="undie" data-k="${s}" aria-label="ลด d${s}">−</button>`:""}</div>`).join("")
@@ -321,7 +329,7 @@ function click(e){
  }
  if(a=="wide"){st.wide=!wideMQ.matches;save();return resize()}
  if(a=="chars")return openDrawer({type:"chars"});
- if(a=="statm")return openDrawer({type:"stat",k});
+ if(a=="statm")return openDrawer(editDice?{type:"sdice",k,f:statDice(c,k,cfg())}:{type:"stat",k});
  if(a=="new")return openDrawer({type:"preset",i:null,name:"",f:""});
  if(a=="pedit")return openDrawer({type:"preset",i:+k,name:c.presets[k].name,f:fx(c.presets[k])});
  if(a=="ask")return openDrawer({type:"ask"});
@@ -343,7 +351,7 @@ function click(e){
   pick={};rqf="";closeDrawer();renderDice();return OBR.room.setMetadata({[REQ]:{id:crypto.randomUUID(),f,ts:Date.now()}});
  }
  if(a=="rqx")return OBR.room.setMetadata({[REQ]:undefined});
- if(a=="wrench"){editDice=!editDice;b.setAttribute("aria-checked",editDice);return $("sheet").classList.toggle("editing",editDice)}
+ if(a=="wrench"){editDice=!editDice;return syncEdit()}
  if(a=="sdins"||a=="sdclr"){const i=$("sdf");i.value=a=="sdins"?ins(i.value,k):"";drawer.f=i.value;$("sdv").textContent=sdInfo(c,drawer.k,i.value);return}
  if(a=="sdsave")return saveDice($("sdf").value);
  if(a=="sdreset"){delete c.dice[drawer.k];save();render();return closeDrawer()}
