@@ -22,6 +22,38 @@ OBR.onReady(async()=>{
   if(!big&&localStorage.getItem(NS+":view")=="dice"&&await OBR.action.isOpen())return;
   play({...data,full:big,sound:(meta[NS]||{}).allowSound!==false});
  };
+ // ลงทะเบียนเมนูก่อน await ทุกตัว ส่วนอื่นพลาดตอนเปิดห้อง ปุ่มจะได้ไม่หาย
+ // รอจนเต๋าหยุด (roll.html แจ้งเวลามาทาง BroadcastChannel) แล้วค่อยบันทึกแต้ม
+ const waits=new Map;
+ new BroadcastChannel(NS).onmessage=({data})=>waits.get(data.id)?.(data.ms);
+ const diceDone=id=>new Promise(res=>{
+  const t=setTimeout(res,6000);
+  waits.set(id,ms=>{clearTimeout(t);waits.delete(id);setTimeout(res,ms)});
+ });
+ const later=async(id,entry,rollId)=>{await diceDone(rollId);await writeEntry(id,entry)};
+
+ // ---------- เมนูคลิกขวาที่โทเคน ----------
+ const icon=n=>new URL(n,location.href).pathname;
+ const token={key:"layer",value:"CHARACTER"};
+ const roll=m=>{OBR.broadcast.sendMessage(NS+"/roll",m,{destination:"ALL"});onRoll(m)};
+ OBR.contextMenu.create({
+  id:NS+"/menu-init",
+  icons:[{icon:icon("init.svg"),label:"เพิ่มเข้า Initiative",filter:{every:[token]}}],
+  onClick:({items})=>addTokens(items,{roll,later:(...a)=>later(...a).catch(console.error)}).catch(e=>{console.error(e);say(e.message,"ERROR")}),
+ });
+ OBR.contextMenu.create({
+  id:NS+"/menu-link",
+  icons:[
+   {icon:icon("unlink.svg"),label:"เลิกผูกตัวละคร",filter:{max:1,permissions:["UPDATE"],every:[token,{key:["metadata",LINK],value:undefined,operator:"!="}]}},
+   {icon:icon("link.svg"),label:"ผูกกับตัวละครของฉัน",filter:{max:1,permissions:["UPDATE"],every:[token]}},
+  ],
+  onClick:async({items:[i]})=>{
+   if(i.metadata[LINK]){if(await unlink([i.id]))say("เลิกผูกแล้ว","SUCCESS");return}
+   const st=loadState(OBR.player.id),c=st.chars[st.cur];
+   if(await link(i.id,c))say(`ผูก ${tokenName(i)} กับ ${c.name} แล้ว`,"SUCCESS");
+  },
+ });
+
  const me=await OBR.player.getConnectionId();
  // แต่ละเครื่องบันทึกเฉพาะการทอยของตัวเอง
  OBR.broadcast.onMessage(NS+"/roll",({data,connectionId})=>{if(connectionId==me)record(data);onRoll(data)});
@@ -37,15 +69,6 @@ OBR.onReady(async()=>{
  update(await OBR.room.getMetadata());
 
  // ---------- Initiative ----------
- // รอจนเต๋าหยุด (roll.html แจ้งเวลามาทาง BroadcastChannel) แล้วค่อยบันทึกแต้ม
- const waits=new Map;
- new BroadcastChannel(NS).onmessage=({data})=>waits.get(data.id)?.(data.ms);
- const diceDone=id=>new Promise(res=>{
-  const t=setTimeout(res,6000);
-  waits.set(id,ms=>{clearTimeout(t);waits.delete(id);setTimeout(res,ms)});
- });
- const later=async(id,entry,rollId)=>{await diceDone(rollId);await writeEntry(id,entry)};
-
  // หน้าต่าง Initiative: เปิดให้ทุกคนเมื่อ GM เริ่ม combat หรือมีคนอยู่ในรายการ
  const winUrl=new URL("initiative.html",location.href).href;
  let winState="",winChain=Promise.resolve();
@@ -86,7 +109,7 @@ OBR.onReady(async()=>{
  // ---------- สุ่มเป้าหมาย: อนิเมชันเต็มจอบนเครื่องทุกคน ----------
  const AIM=NS+"/aim";let aimTs,aimTimer;
  const seenAim=async()=>{if(await OBR.scene.isReady())aimTs=(await OBR.scene.getMetadata())[PICK]?.ts};
- await seenAim();OBR.scene.onReadyChange(seenAim);
+ await seenAim().catch(console.error);OBR.scene.onReadyChange(seenAim);
  OBR.scene.onMetadataChange(async meta=>{
   const p=meta[PICK];if(!p?.pool||p.ts==aimTs)return;aimTs=p.ts;
   const{list}=readInit(meta),gm=await OBR.player.getRole()=="GM",pid=OBR.player.id;
@@ -105,26 +128,5 @@ OBR.onReady(async()=>{
  }).catch(console.error)};
  OBR.scene.items.onChange(rename);OBR.scene.onMetadataChange(rename);OBR.scene.onReadyChange(rename);rename();
 
- // ---------- เมนูคลิกขวาที่โทเคน ----------
- const icon=n=>new URL(n,location.href).pathname;
- const token={key:"layer",value:"CHARACTER"};
- const roll=m=>{OBR.broadcast.sendMessage(NS+"/roll",m,{destination:"ALL"});onRoll(m)};
- OBR.contextMenu.create({
-  id:NS+"/menu-init",
-  icons:[{icon:icon("init.svg"),label:"เพิ่มเข้า Initiative",filter:{every:[token]}}],
-  onClick:({items})=>addTokens(items,{roll,later:(...a)=>later(...a).catch(console.error)}).catch(e=>{console.error(e);say(e.message,"ERROR")}),
- });
- OBR.contextMenu.create({
-  id:NS+"/menu-link",
-  icons:[
-   {icon:icon("unlink.svg"),label:"เลิกผูกตัวละคร",filter:{max:1,permissions:["UPDATE"],every:[token,{key:["metadata",LINK],value:undefined,operator:"!="}]}},
-   {icon:icon("link.svg"),label:"ผูกกับตัวละครของฉัน",filter:{max:1,permissions:["UPDATE"],every:[token]}},
-  ],
-  onClick:async({items:[i]})=>{
-   if(i.metadata[LINK]){if(await unlink([i.id]))say("เลิกผูกแล้ว","SUCCESS");return}
-   const st=loadState(OBR.player.id),c=st.chars[st.cur];
-   if(await link(i.id,c))say(`ผูก ${tokenName(i)} กับ ${c.name} แล้ว`,"SUCCESS");
-  },
- });
 });
 </script>
