@@ -1,9 +1,11 @@
 // Initiative: ส่วนที่หน้าชีท หน้าต่าง Initiative และ background ใช้ร่วมกัน
 // รายการอยู่ใน scene metadata คนละ key ต่อหนึ่งตัว หลายคนทอยพร้อมกันจะได้ไม่เขียนทับกัน
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
-import{NS,S,DEFNAME,newState,sm,parse,withDie,bonusOf,makeRoll}from"./core.js";
+import{NS,S,DEFNAME,newState,sm,parse,withDie,bonusOf,makeRoll,rnd}from"./core.js";
 
 export const COMBAT=NS+"/combat",ENTRY=NS+"/i/",LINK=NS+"/link",CMD=NS+"/init",WIN=NS+"/initwin",MIN=NS+":initmin";
+// เป้าหมาย: ติ๊กแยก key ต่อหนึ่งตัว (ทอยใหม่ติ๊กไม่หาย) และผลสุ่มล่าสุด
+export const TARGET=NS+"/t/",PICK=NS+"/pick";
 export const formulaOf=room=>room?.init||"1d20+dex";
 export const showFormula=f=>f.replace(/str|dex|con|int|wis|cha/g,k=>k.toUpperCase());
 export const say=(text,kind="WARNING")=>OBR.notification.show(text,kind);
@@ -15,10 +17,21 @@ export function readInit(meta={}){
  const list=Object.entries(meta).filter(([k,v])=>k.startsWith(ENTRY)&&v).map(([k,v])=>({...v,id:k.slice(ENTRY.length)}))
   // แต้มมากก่อน > DEX มากก่อน > เข้าก่อน ; ตัวที่ยังไม่ทอยอยู่ท้าย
   .sort((a,b)=>(b.s??-1e9)-(a.s??-1e9)||(b.d||0)-(a.d||0)||a.ts-b.ts);
- return{combat:meta[COMBAT]||null,list};
+ const marks=Object.keys(meta).filter(k=>k.startsWith(TARGET)&&meta[k]).map(k=>k.slice(TARGET.length));
+ return{combat:meta[COMBAT]||null,list,marks,pick:meta[PICK]||null};
 }
 const read=async()=>readInit(await OBR.scene.getMetadata());
 export const writeEntry=(id,entry)=>OBR.scene.setMetadata({[ENTRY+id]:entry});
+
+export async function setMark(id){
+ const{marks}=await read();
+ await OBR.scene.setMetadata({[TARGET+id]:marks.includes(id)?undefined:true});
+}
+// useMarks=false คือ GM ปิดการติ๊ก: สุ่มจากทุกตัวที่คนกดมองเห็น
+export async function pickTarget(useMarks,canSee){
+ const{list,marks}=await read(),pool=list.filter(e=>canSee(e)&&(!useMarks||marks.includes(e.id)));
+ if(pool.length)await OBR.scene.setMetadata({[PICK]:{id:pool[rnd(pool.length)-1].id,ts:Date.now()}});
+}
 
 export function loadState(pid){
  const key=NS+":"+pid;let st,dirty=false;
@@ -139,18 +152,18 @@ export async function step(dir){
  i=i<0?0:i+dir;
  if(i>=order.length){i=0;round++}
  else if(i<0){if(round>1){round--;i=order.length-1}else i=0}
- await OBR.scene.setMetadata({[COMBAT]:{...combat,on:true,round,turn:order[i].id}});
+ await OBR.scene.setMetadata({[COMBAT]:{...combat,on:true,round,turn:order[i].id},[PICK]:undefined});
 }
 export async function endCombat(){
- const meta=await OBR.scene.getMetadata(),up={[COMBAT]:undefined};
- for(const k in meta)if(k.startsWith(ENTRY))up[k]=undefined;
+ const meta=await OBR.scene.getMetadata(),up={[COMBAT]:undefined,[PICK]:undefined};
+ for(const k in meta)if(k.startsWith(ENTRY)||k.startsWith(TARGET))up[k]=undefined;
  await OBR.scene.setMetadata(up);
 }
 // เรียกทอยใหม่ทุกคน: ผู้เล่นกดทอยเอง ส่วนตัวของ GM ทอยให้เลย
 export async function recall(){
  const[{combat,list},meta]=await Promise.all([read(),OBR.room.getMetadata()]);
  const room=meta[NS]||{},pid=OBR.player.id,st=loadState(pid);
- const up={[COMBAT]:{round:1,...combat,on:true,turn:null,call:Date.now()}};
+ const up={[COMBAT]:{round:1,...combat,on:true,turn:null,call:Date.now()},[PICK]:undefined};
  for(const{id,...e}of list){
   const c=st.chars.find(c=>c.id==e.c);
   up[ENTRY+id]={...e,s:e.c&&e.p!=pid?null:toss(room,c?st:plain(st),c||NOSHEET,e.n,"").total};
@@ -158,7 +171,7 @@ export async function recall(){
  await OBR.scene.setMetadata(up);
 }
 export async function removeEntry(id){
- const{combat,list}=await read(),up={[ENTRY+id]:undefined};
+ const{combat,list}=await read(),up={[ENTRY+id]:undefined,[TARGET+id]:undefined};
  // ถ้าลบตัวที่กำลังถึงตา ส่งตาให้ตัวถัดไป
  if(combat?.turn==id){
   const order=list.filter(e=>e.s!=null),next=order[order.findIndex(e=>e.id==id)+1],first=order.find(e=>e.id!=id);

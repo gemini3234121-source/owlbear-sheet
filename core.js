@@ -7,7 +7,7 @@ export const sg=n=>(n<0?"":"+")+n;
 export const DEFNAME="ตัวละครใหม่";
 export const newChar=()=>({id:crypto.randomUUID(),name:DEFNAME,img:"",stats:Object.fromEntries(S.map(k=>[k,10])),buff:{},presets:[]});
 export const newState=()=>({chars:[newChar()],cur:0,ui:"หอสมุด",die:"#6b7080",num:"#ffffff",pat:"grain",gfx:"auto",full:true,snd:true,sfx:true,gmod:0,adv:0});
-const rnd=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n+1;
+export const rnd=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n+1;
 function one(s){
  if(s==100){const t=rnd(10)-1,o=rnd(10)-1;return{s,v:t*10+o||100,p:[{n:10,t:"%",v:t?t*10+"":"00"},{n:10,t:"u",v:o+""}]}}
  const v=rnd(s);return{s,v,p:[{n:s,t:"",v:v+""}]}

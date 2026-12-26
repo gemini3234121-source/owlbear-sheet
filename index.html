@@ -91,7 +91,7 @@ let view="sheet",pick={},hidden=false,rqf="",req=null,drawer=null,opener=null,ar
 let st,key,who,gm,room={},canWide=false;
 let ini=readInit(),sceneReady=false,links={},rolling=false,rollTimer;
 
-const cfg=()=>({die:20,count:1,rule:"total",allowFull:true,allowSound:true,playerCtl:true,...room});
+const cfg=()=>({die:20,count:1,rule:"total",allowFull:true,allowSound:true,playerCtl:true,targetMark:true,...room});
 const cur=()=>st.chars[st.cur];
 const pending=()=>req&&Date.now()-req.ts<18e5&&(gm||localStorage.getItem(NS+":done")!=req.id);
 const formula=()=>D.filter(s=>pick[s]).map(s=>pick[s]+"d"+s).join("+");
@@ -195,7 +195,7 @@ function renderThemes(){
  <div class="panelbox"><label class="field">เสียงลูกเต๋า${r.allowSound?"":" (GM ปิดไว้)"} <input type="checkbox" id="snd" ${st.snd?"checked":""} ${r.allowSound?"":"disabled"}></label><label class="field">เสียงเอฟเฟกต์ Nat / 1,1 <input type="checkbox" id="sfx" ${st.sfx?"checked":""} ${r.allowSound?"":"disabled"}></label></div>
  <h2>การแสดงผล</h2>
  <div class="panelbox"><label class="field">ทอยเต็มจอ${r.allowFull?"":" (GM ปิดไว้)"} <input type="checkbox" id="full" ${st.full?"checked":""} ${r.allowFull?"":"disabled"}></label><label class="field">กราฟิก <select id="gfx">${opt([["auto","อัตโนมัติ"],["high","สวยเต็มที่"],["lite","ประหยัดเครื่อง"]],st.gfx)}</select></label></div>
- ${gm?`<h2>ตั้งค่า GM</h2><div class="panelbox"><label class="field">จำนวนเต๋าสเตตัส <input type="number" id="count" min="1" max="10" value="${r.count}" style="width:80px"></label><label class="field">ชนิดเต๋าสเตตัส <select id="sides">${opt(D.map(s=>[s,"d"+s]),r.die)}</select></label><label class="field">กฎ Adv/Dis <select id="rule">${opt([["total","ทอยทั้งชุด 2 ครั้ง"],["extra","เพิ่ม 1 ลูกแล้วตัดออก"]],r.rule)}</select></label><label class="field">อนุญาตเต๋าเต็มจอ <input type="checkbox" id="allow" ${r.allowFull?"checked":""}></label><label class="field">อนุญาตเสียงทั้งห้อง <input type="checkbox" id="allowsnd" ${r.allowSound?"checked":""}></label><label class="field">ผู้เล่นแก้แต้ม / ข้ามเทิร์นของตัวเอง <input type="checkbox" id="pctl" ${r.playerCtl?"checked":""}></label></div>`:""}`;
+ ${gm?`<h2>ตั้งค่า GM</h2><div class="panelbox"><label class="field">จำนวนเต๋าสเตตัส <input type="number" id="count" min="1" max="10" value="${r.count}" style="width:80px"></label><label class="field">ชนิดเต๋าสเตตัส <select id="sides">${opt(D.map(s=>[s,"d"+s]),r.die)}</select></label><label class="field">กฎ Adv/Dis <select id="rule">${opt([["total","ทอยทั้งชุด 2 ครั้ง"],["extra","เพิ่ม 1 ลูกแล้วตัดออก"]],r.rule)}</select></label><label class="field">อนุญาตเต๋าเต็มจอ <input type="checkbox" id="allow" ${r.allowFull?"checked":""}></label><label class="field">อนุญาตเสียงทั้งห้อง <input type="checkbox" id="allowsnd" ${r.allowSound?"checked":""}></label><label class="field">ผู้เล่นแก้แต้ม / ข้ามเทิร์นของตัวเอง <input type="checkbox" id="pctl" ${r.playerCtl?"checked":""}></label><label class="field">ติ๊กเลือกเป้าหมาย (ปิด = สุ่มจากทุกตัว) <input type="checkbox" id="tmark" ${r.targetMark?"checked":""}></label></div>`:""}`;
 }
 function render(){
  applySheet();renderHead();renderBanner();renderSheet();renderDice();renderMods();renderLast();renderNav();
@@ -395,7 +395,7 @@ function click(e){
 }
 async function change(e){
  const el=e.target,c=cur(),v=el.value;
- if(["count","sides","rule","allow","allowsnd","pctl"].includes(el.id)){room={...cfg(),count:Math.max(1,Math.min(10,+$("count").value||1)),die:+$("sides").value,rule:$("rule").value,allowFull:$("allow").checked,allowSound:$("allowsnd").checked,playerCtl:$("pctl").checked};return OBR.room.setMetadata({[NS]:room})}
+ if(["count","sides","rule","allow","allowsnd","pctl","tmark"].includes(el.id)){room={...cfg(),count:Math.max(1,Math.min(10,+$("count").value||1)),die:+$("sides").value,rule:$("rule").value,allowFull:$("allow").checked,allowSound:$("allowsnd").checked,playerCtl:$("pctl").checked,targetMark:$("tmark").checked};return OBR.room.setMetadata({[NS]:room})}
  // ช่องในแผ่นเลื่อนอัปเดตเฉพาะจุด ถ้าวาดใหม่ทั้งแผ่น การแตะปุ่มถัดไปจะหลุด
  if(el.dataset.s){const k=el.dataset.s;c.stats[k]=Math.round(+v)||0;el.value=c.stats[k];$("smod").textContent=sg(sm(c,k))}
  else if(el.id=="name"){c.name=v;const row=$("drawer").querySelector(".char[aria-pressed=true] .wrap");if(row)row.textContent=v}

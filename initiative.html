@@ -35,7 +35,13 @@ ol{list-style:none;margin:0;padding:0 6px 4px;display:grid;gap:3px}
 .turns{display:grid;grid-template-columns:46px 1fr;gap:5px}
 .two{gap:5px}
 .two button{font-size:12px;min-height:34px!important}
-@media (max-width:220px){.row .ava{width:28px;height:28px;font-size:13px}.row .name{gap:5px}.row .score{min-width:50px;padding:0 5px}.row b{font-size:17px}}
+.row .tg{flex:none;width:24px;min-height:36px;padding:0;border:0;background:transparent}
+.row .tg .ico{width:18px;height:18px;opacity:1;stroke:var(--ac)}
+.row .tg[aria-checked=true] .ico{fill:var(--ac)}
+.row.hit{outline:2px dashed var(--tx);outline-offset:-3px}
+.foot .aim{min-height:34px;font-size:12px}
+.foot .aim .ico{width:14px;height:14px}
+@media (max-width:220px){.row{gap:4px}.row .score{gap:2px}.row .ava{width:28px;height:28px;font-size:13px}.row .name{gap:5px}.row .score{min-width:44px;padding:0 3px}.row .tg{width:22px}.row b{font-size:17px}}
 </style>
 <div id="win" hidden></div>
 
@@ -44,11 +50,12 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
 import{NS}from"./core.js";
 import{applyTheme}from"./themes.js";
 import{relaySpeaker}from"./sound.js";
-import{MIN,WIN,CMD,readInit,writeEntry,loadState,formulaOf,showFormula,say,charEntry,commit,markRolling,rollingLeft,showWindow,startCombat,step,endCombat,recall,removeEntry}from"./init.js";
+import{MIN,WIN,CMD,readInit,writeEntry,loadState,formulaOf,showFormula,say,charEntry,commit,markRolling,rollingLeft,showWindow,startCombat,step,endCombat,recall,removeEntry,setMark,pickTarget}from"./init.js";
 
 const $win=document.getElementById("win");
 const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const I={
+ kite:'<path d="M12 2l8 7-8 13-8-13z"/>',
  swords:'<path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5L18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/>',
  down:'<path d="M6 9l6 6 6-6"/>',up:'<path d="M6 15l6-6 6 6"/>',prev:'<path d="M15 6l-6 6 6 6"/>',next:'<path d="M9 6l6 6-6 6"/>',
  eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -64,12 +71,14 @@ const cur=()=>st.chars[st.cur];
 const rolled=()=>init.list.some(e=>e.p==pid&&e.c==cur().id&&e.s!=null);
 // GM ปิดได้ (ค่าเริ่มต้นเปิด): ผู้เล่นแก้แต้มและจบเทิร์นของตัวเอง
 const allow=()=>room.playerCtl!==false,canEdit=e=>gm||allow()&&e?.p==pid;
+const sees=e=>gm||!e.h||e.p==pid,marking=()=>room.targetMark!==false;
+const hitName=()=>{const e=init.list.find(x=>x.id==init.pick?.id);return e&&(sees(e)?e.n:"???")};
 // คำสั่งทำทีละอย่าง กดรัวๆ จะได้ไม่ทับกัน
 const run=fn=>job=job.then(fn).catch(e=>{console.error(e);say(e.message||"ทำรายการไม่สำเร็จ","ERROR")});
 
 function render(){
- const{combat,list}=init,min=!!localStorage.getItem(MIN),on=!!combat?.on;
- const seen=list.filter(e=>gm||!e.h||e.p==pid),turn=list.find(e=>e.id==combat?.turn);
+ const{combat,list,marks,pick}=init,min=!!localStorage.getItem(MIN),on=!!combat?.on;
+ const seen=list.filter(sees),turn=list.find(e=>e.id==combat?.turn);
  const need=!gm&&!rolled(),myTurn=!gm&&turn?.p==pid,turnName=turn&&(seen.includes(turn)?turn.n:"???");
  // เต๋ายังกลิ้งอยู่: ล็อกปุ่มไว้ก่อน
  const busy=need&&rollingLeft(cur().id);clearTimeout(busyTimer);if(busy)busyTimer=setTimeout(draw,busy+50);
@@ -85,7 +94,8 @@ function render(){
   const score=!canEdit(e)?num:edit==e.id
    ?`<input id="score" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" data-k="${k}" value="${val}" aria-label="แต้ม Initiative ของ ${esc(e.n)}">`
    :`<button class="score" data-a="edit" data-k="${k}" title="แก้แต้ม (ใส่ทศนิยมได้ เช่น 15.5)" aria-label="แก้แต้มของ ${esc(e.n)}">${num}${ico("edit")}</button>`;
-  return`<li><div class="row ${now?"cur":""} ${e.h?"dim":""}" ${now?'aria-current="true"':""}>${gm?`<button class="name" data-a="row" data-k="${k}" aria-expanded="${open==e.id}">${who}</button>`:who}${score}</div>${gm&&open==e.id?`<div class="tools"><button data-a="hide" data-k="${k}" aria-pressed="${!!e.h}">${ico(e.h?"eyeoff":"eye")}${e.h?"ซ่อนอยู่":"ซ่อน"}</button><button class="danger" data-a="del" data-k="${k}">${ico("trash")}เอาออก</button></div>`:""}</li>`;
+  const mark=marking()?`<button class="tg" role="checkbox" aria-checked="${marks.includes(e.id)}" data-a="mark" data-k="${k}" aria-label="เป้าหมาย: ${esc(e.n)}" title="ติ๊กเป็นเป้าหมาย">${ico("kite")}</button>`:"";
+  return`<li><div class="row ${pick?.id==e.id?"hit":""} ${now?"cur":""} ${e.h?"dim":""}" ${now?'aria-current="true"':""}>${gm?`<button class="name" data-a="row" data-k="${k}" aria-expanded="${open==e.id}">${who}</button>`:who}${score}${mark}</div>${gm&&open==e.id?`<div class="tools"><button data-a="hide" data-k="${k}" aria-pressed="${!!e.h}">${ico(e.h?"eyeoff":"eye")}${e.h?"ซ่อนอยู่":"ซ่อน"}</button><button class="danger" data-a="del" data-k="${k}">${ico("trash")}เอาออก</button></div>`:""}</li>`;
  };
  const confirm=(a,label)=>`<button data-a="${a}" class="${armed==a?"primary":"ghost"}">${armed==a?"กดอีกครั้ง":label}</button>`;
  const mine=list.find(e=>e.id=="c:"+cur().id);
@@ -96,6 +106,10 @@ function render(){
  if(gm)foot=on
   ?`<div class="turns"><button data-a="prev" aria-label="เทิร์นก่อนหน้า">${ico("prev")}</button><button class="primary" data-a="next">${turn?"เทิร์นถัดไป":"เริ่มเทิร์นแรก"}${ico("next")}</button></div><div class="two">${confirm("recall","เรียกทอยใหม่")}${confirm("end","จบ Combat")}</div>`
   :`<button class="primary" data-a="start">เริ่ม Combat</button>${list.length?confirm("end","ล้างรายชื่อ"):""}`;
+ if(seen.length){
+  const n=seen.filter(e=>!marking()||marks.includes(e.id)).length,hit=hitName();
+  foot=`<button class="aim" data-a="aim" ${n?"":"disabled"}>${ico("kite")}${n?"สุ่มเป้าหมาย"+(marking()?` (${n})`:""):"ติ๊กเป้าหมายก่อนสุ่ม"}</button>${hit?`<small aria-live="polite">สุ่มได้: <b>${esc(hit)}</b></small>`:""}`+foot;
+ }
  const empty=gm?"รอผู้เล่นทอย หรือเพิ่มจากเมนูของโทเคน":"ยังไม่มีใครอยู่ในรายการ";
  const top=$win.querySelector(".scroll")?.scrollTop||0;
  drawing=true;
@@ -144,6 +158,8 @@ function click(ev){
  if(a=="edit"){if(!canEdit(e))return;edit=k;return draw()}
  // เช็กซ้ำตอนทำจริง กดรัวจะได้ไม่ข้ามเกินหนึ่งเทิร์น
  if(a=="skip")return run(async()=>{const now=readInit(await OBR.scene.getMetadata());if(allow()&&now.combat?.turn==k&&now.list.find(x=>x.id==k)?.p==pid)await step(1)});
+ if(a=="mark"&&e)return run(()=>setMark(k));
+ if(a=="aim")return run(()=>pickTarget(marking(),sees));
  if(a=="row"){open=open==k?null:k;return draw()}
  if(a=="roll")return rollInit().catch(x=>say(x.message,"ERROR"));
  if(a=="recall"||a=="end"){
@@ -171,7 +187,10 @@ OBR.onReady(async()=>{
  $win.hidden=false;await draw();document.fonts.ready.then(fit);
  OBR.scene.onMetadataChange(m=>{
   const next=readInit(m);if(JSON.stringify(next)==JSON.stringify(init))return;
-  init=next;draw();
+  const fresh=next.pick&&next.pick.ts!=init.pick?.ts;
+  init=next;
+  draw().then(()=>{if(fresh)$win.querySelector(".row.hit")?.scrollIntoView({block:"nearest"})});
+  if(fresh&&hitName())say("สุ่มเป้าหมายได้: "+hitName(),"INFO");
  });
  OBR.room.onMetadataChange(m=>{room=m[NS]||{};draw()});
  // เปลี่ยนตัวละครหรือธีมในหน้าชีท
