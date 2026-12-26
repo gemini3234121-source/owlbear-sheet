@@ -69,8 +69,9 @@ const avatar=e=>e.img?`<img class="ava" src="${esc(e.img)}" alt="">`:`<span clas
 let edit=null,drawing=false,pid,gm,who,st,room={},init=readInit(),open=null,armed="",armTimer,busyTimer,lastTurn,height=0,job=Promise.resolve();
 const cur=()=>st.chars[st.cur];
 const rolled=()=>init.list.some(e=>e.p==pid&&e.c==cur().id&&e.s!=null);
-// GM ปิดได้ (ค่าเริ่มต้นเปิด): ผู้เล่นแก้แต้มและจบเทิร์นของตัวเอง
-const allow=()=>room.playerCtl!==false,canEdit=e=>gm||allow()&&e?.p==pid;
+// ค่าเริ่มต้นเปิด: ผู้เล่นคุม Initiative ได้เท่า GM (ปิด = แก้ได้แค่ของตัวเอง) ตัวที่ซ่อนยังเห็นแค่ GM
+const boss=()=>gm||room.playerGM!==false,canEdit=e=>boss()||e?.p==pid;
+let spin=0,spinTimer;
 const sees=e=>gm||!e.h||e.p==pid,marking=()=>room.targetMark!==false;
 const hitName=()=>{const e=init.list.find(x=>x.id==init.pick?.id);return e&&(sees(e)?e.n:"???")};
 // คำสั่งทำทีละอย่าง กดรัวๆ จะได้ไม่ทับกัน
@@ -95,20 +96,20 @@ function render(){
    ?`<input id="score" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" data-k="${k}" value="${val}" aria-label="แต้ม Initiative ของ ${esc(e.n)}">`
    :`<button class="score" data-a="edit" data-k="${k}" title="แก้แต้ม (ใส่ทศนิยมได้ เช่น 15.5)" aria-label="แก้แต้มของ ${esc(e.n)}">${num}${ico("edit")}</button>`;
   const mark=marking()?`<button class="tg" role="checkbox" aria-checked="${marks.includes(e.id)}" data-a="mark" data-k="${k}" aria-label="เป้าหมาย: ${esc(e.n)}" title="ติ๊กเป็นเป้าหมาย">${ico("kite")}</button>`:"";
-  return`<li><div class="row ${pick?.id==e.id?"hit":""} ${now?"cur":""} ${e.h?"dim":""}" ${now?'aria-current="true"':""}>${gm?`<button class="name" data-a="row" data-k="${k}" aria-expanded="${open==e.id}">${who}</button>`:who}${score}${mark}</div>${gm&&open==e.id?`<div class="tools"><button data-a="hide" data-k="${k}" aria-pressed="${!!e.h}">${ico(e.h?"eyeoff":"eye")}${e.h?"ซ่อนอยู่":"ซ่อน"}</button><button class="danger" data-a="del" data-k="${k}">${ico("trash")}เอาออก</button></div>`:""}</li>`;
+  return`<li><div class="row ${!spin&&pick?.id==e.id?"hit":""} ${now?"cur":""} ${e.h?"dim":""}" ${now?'aria-current="true"':""}>${boss()?`<button class="name" data-a="row" data-k="${k}" aria-expanded="${open==e.id}">${who}</button>`:who}${score}${mark}</div>${boss()&&open==e.id?`<div class="tools">${gm?`<button data-a="hide" data-k="${k}" aria-pressed="${!!e.h}">${ico(e.h?"eyeoff":"eye")}${e.h?"ซ่อนอยู่":"ซ่อน"}</button>`:""}<button class="danger" data-a="del" data-k="${k}">${ico("trash")}เอาออก</button></div>`:""}</li>`;
  };
  const confirm=(a,label)=>`<button data-a="${a}" class="${armed==a?"primary":"ghost"}">${armed==a?"กดอีกครั้ง":label}</button>`;
  const mine=list.find(e=>e.id=="c:"+cur().id);
  let foot="";
  if(need)foot=`<button class="primary" data-a="roll" ${busy?"disabled":""}>${busy?"กำลังทอย…":"ทอย Initiative"}</button><small>${esc(cur().name)} · ${esc(showFormula(formulaOf(room)))}</small>`;
  else if(!gm&&mine&&!mine.img)foot=`<small>อยากใช้รูปโทเคน? เปิดเมนูที่โทเคนของคุณ (คอม: คลิกขวา) แล้วเลือก “เพิ่มเข้า Initiative”</small>`;
- if(!gm&&allow()&&on&&turn?.p==pid)foot=`<button class="primary" data-a="skip" data-k="${esc(turn.id)}">จบเทิร์น / ข้าม${ico("next")}</button>`+foot;
- if(gm)foot=on
+ if(!boss()&&on&&turn?.p==pid)foot=`<button class="primary" data-a="skip" data-k="${esc(turn.id)}">จบเทิร์น / ข้าม${ico("next")}</button>`+foot;
+ if(boss())foot+=on
   ?`<div class="turns"><button data-a="prev" aria-label="เทิร์นก่อนหน้า">${ico("prev")}</button><button class="primary" data-a="next">${turn?"เทิร์นถัดไป":"เริ่มเทิร์นแรก"}${ico("next")}</button></div><div class="two">${confirm("recall","เรียกทอยใหม่")}${confirm("end","จบ Combat")}</div>`
   :`<button class="primary" data-a="start">เริ่ม Combat</button>${list.length?confirm("end","ล้างรายชื่อ"):""}`;
  if(seen.length){
-  const n=seen.filter(e=>!marking()||marks.includes(e.id)).length,hit=hitName();
-  foot=`<button class="aim" data-a="aim" ${n?"":"disabled"}>${ico("kite")}${n?"สุ่มเป้าหมาย"+(marking()?` (${n})`:""):"ติ๊กเป้าหมายก่อนสุ่ม"}</button>${hit?`<small aria-live="polite">สุ่มได้: <b>${esc(hit)}</b></small>`:""}`+foot;
+  const n=seen.filter(e=>!marking()||marks.includes(e.id)).length,hit=!spin&&hitName();
+  foot=`<button class="aim" data-a="aim" ${n&&!spin?"":"disabled"}>${ico("kite")}${spin?"กำลังสุ่ม…":n?"สุ่มเป้าหมาย"+(marking()?` (${n})`:""):"ติ๊กเป้าหมายก่อนสุ่ม"}</button>${hit?`<small aria-live="polite">สุ่มได้: <b>${esc(hit)}</b></small>`:""}`+foot;
  }
  const empty=gm?"รอผู้เล่นทอย หรือเพิ่มจากเมนูของโทเคน":"ยังไม่มีใครอยู่ในรายการ";
  const top=$win.querySelector(".scroll")?.scrollTop||0;
@@ -140,6 +141,8 @@ function followTurn(){
  if(a.top<b.top)box.scrollTop-=b.top-a.top;else if(a.bottom>b.bottom)box.scrollTop+=a.bottom-b.bottom;
 }
 async function draw(){render();await fit();followTurn()}
+function reveal(){spin=0;clearTimeout(spinTimer);draw().then(()=>$win.querySelector(".row.hit")?.scrollIntoView({block:"nearest"}))}
+new BroadcastChannel(NS).onmessage=({data})=>{if(spin&&data.aimed==spin)reveal()};
 const theme=()=>{st=loadState(pid);applyTheme(st.ui)};
 
 async function rollInit(){
@@ -157,7 +160,7 @@ function click(ev){
  if(a=="min"){localStorage.getItem(MIN)?localStorage.removeItem(MIN):localStorage.setItem(MIN,"1");return OBR.broadcast.sendMessage(CMD,{cmd:"layout"},{destination:"LOCAL"})}
  if(a=="edit"){if(!canEdit(e))return;edit=k;return draw()}
  // เช็กซ้ำตอนทำจริง กดรัวจะได้ไม่ข้ามเกินหนึ่งเทิร์น
- if(a=="skip")return run(async()=>{const now=readInit(await OBR.scene.getMetadata());if(allow()&&now.combat?.turn==k&&now.list.find(x=>x.id==k)?.p==pid)await step(1)});
+ if(a=="skip")return run(async()=>{const now=readInit(await OBR.scene.getMetadata());if(now.combat?.turn==k&&now.list.find(x=>x.id==k)?.p==pid)await step(1)});
  if(a=="mark"&&e)return run(()=>setMark(k));
  if(a=="aim")return run(()=>pickTarget(marking(),sees));
  if(a=="row"){open=open==k?null:k;return draw()}
@@ -189,8 +192,9 @@ OBR.onReady(async()=>{
   const next=readInit(m);if(JSON.stringify(next)==JSON.stringify(init))return;
   const fresh=next.pick&&next.pick.ts!=init.pick?.ts;
   init=next;
-  draw().then(()=>{if(fresh)$win.querySelector(".row.hit")?.scrollIntoView({block:"nearest"})});
-  if(fresh&&hitName())say("สุ่มเป้าหมายได้: "+hitName(),"INFO");
+  // รออนิเมชันจบก่อนค่อยเฉลยในหน้าต่าง
+  if(fresh){spin=next.pick.ts;clearTimeout(spinTimer);spinTimer=setTimeout(reveal,9000)}
+  draw();
  });
  OBR.room.onMetadataChange(m=>{room=m[NS]||{};draw()});
  // เปลี่ยนตัวละครหรือธีมในหน้าชีท

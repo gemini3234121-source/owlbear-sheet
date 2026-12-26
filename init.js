@@ -9,7 +9,8 @@ export const TARGET=NS+"/t/",PICK=NS+"/pick";
 export const formulaOf=room=>room?.init||"1d20+dex";
 export const showFormula=f=>f.replace(/str|dex|con|int|wis|cha/g,k=>k.toUpperCase());
 export const say=(text,kind="WARNING")=>OBR.notification.show(text,kind);
-export const tokenName=i=>i.text?.plainText?.trim()||i.name||"ตัวละคร";
+const tokenLabel=i=>i.text?.plainText?.trim();
+export const tokenName=i=>tokenLabel(i)||i.name||"ตัวละคร";
 // จอแคบ: หน้าชีทกับหน้าต่าง Initiative จะทับกัน
 export const cramped=async()=>await OBR.viewport.getWidth()<(await OBR.action.getWidth()||390)+340;
 
@@ -23,6 +24,17 @@ export function readInit(meta={}){
 const read=async()=>readInit(await OBR.scene.getMetadata());
 export const writeEntry=(id,entry)=>OBR.scene.setMetadata({[ENTRY+id]:entry});
 
+// เปลี่ยนชื่อโทเคนบนแผนที่ → ชื่อใน Initiative ตาม (tn = ชื่อโทเคนที่เห็นล่าสุด)
+export async function syncNames(items){
+ const up={};
+ for(const{id,...e}of(await read()).list){
+  const i=items.find(i=>i.id==e.t)||e.c&&items.find(i=>isLinked(i,e.p,e.c));
+  if(!i)continue;
+  const n=tokenName(i);
+  if(e.tn!==n)up[ENTRY+id]={...e,...(e.tn!=null&&{n}),tn:n};
+ }
+ if(Object.keys(up).length)await OBR.scene.setMetadata(up);
+}
 export async function setMark(id){
  const{marks}=await read();
  await OBR.scene.setMetadata({[TARGET+id]:marks.includes(id)?undefined:true});
@@ -30,7 +42,7 @@ export async function setMark(id){
 // useMarks=false คือ GM ปิดการติ๊ก: สุ่มจากทุกตัวที่คนกดมองเห็น
 export async function pickTarget(useMarks,canSee){
  const{list,marks}=await read(),pool=list.filter(e=>canSee(e)&&(!useMarks||marks.includes(e.id)));
- if(pool.length)await OBR.scene.setMetadata({[PICK]:{id:pool[rnd(pool.length)-1].id,ts:Date.now()}});
+ if(pool.length)await OBR.scene.setMetadata({[PICK]:{id:pool[rnd(pool.length)-1].id,pool:pool.map(e=>e.id),ts:Date.now()}});
 }
 
 export function loadState(pid){
@@ -93,8 +105,8 @@ function toss(room,st,c,name,who){
 export async function charEntry({st,c,room,who,token}){
  markRolling(c.id);
  const pid=OBR.player.id;token||=await linkedToken(pid,c.id);
- const n=token&&c.name==DEFNAME?tokenName(token):c.name,m=toss(room,st,c,n,who);
- return{id:"c:"+c.id,m,entry:{n,img:await thumb(c.img)||token?.image?.url||"",s:m.total,d:sm(c,"DEX"),p:pid,c:c.id,t:token?.id,h:false,ts:Date.now()}};
+ const n=token&&(tokenLabel(token)||c.name==DEFNAME)?tokenName(token):c.name,m=toss(room,st,c,n,who);
+ return{id:"c:"+c.id,m,entry:{n,img:await thumb(c.img)||token?.image?.url||"",s:m.total,d:sm(c,"DEX"),p:pid,c:c.id,t:token?.id,tn:token&&tokenName(token),h:false,ts:Date.now()}};
 }
 // ให้ background เป็นคนบันทึกหลังเต๋าหยุด (ปิดหน้าต่างไปก่อนก็ไม่หาย และไม่เฉลยแต้มก่อน)
 export const commit=(id,entry,wait)=>OBR.broadcast.sendMessage(CMD,{id,entry,wait},{destination:"LOCAL"});
@@ -114,15 +126,15 @@ export async function addTokens(items,{roll,later}){
   if(gm||!m)return writeEntry(id,entry);
   roll(m);later(id,entry,m.id);
  };
- const attach=({id,...old},i)=>writeEntry(id,{...old,t:i.id,img:old.img||i.image?.url||""});
+ const attach=({id,...old},i)=>writeEntry(id,{...old,t:i.id,tn:tokenName(i),img:old.img||i.image?.url||""});
  for(const i of items){
   const tag=i.metadata[LINK],own=tag?.p==pid&&st.chars.find(c=>c.id==tag.c);
   const old=list.find(e=>e.t==i.id||tag&&e.id=="c:"+tag.c);
   if(old&&old.s!=null){if(!old.t)await attach(old,i);say(`${old.n} อยู่ใน Initiative แล้ว`,"INFO");continue}
-  const base={t:i.id,img:i.image?.url||"",h:gm&&!i.visible,ts:Date.now()};
+  const base={t:i.id,tn:tokenName(i),img:i.image?.url||"",h:gm&&!i.visible,ts:Date.now()};
   // โทเคนของผู้เล่นคนอื่น: รอเจ้าของกดทอยเอง
   if(tag&&tag.p!=pid){
-   if(!gm)say("โทเคนนี้ผูกกับผู้เล่นคนอื่น");
+   if(!gm&&room.playerGM===false)say("โทเคนนี้ผูกกับผู้เล่นคนอื่น");
    else await put("c:"+tag.c,{...base,n:tag.n||tokenName(i),s:null,d:0,p:tag.p,c:tag.c});
    continue;
   }
@@ -162,11 +174,11 @@ export async function endCombat(){
 // เรียกทอยใหม่ทุกคน: ผู้เล่นกดทอยเอง ส่วนตัวของ GM ทอยให้เลย
 export async function recall(){
  const[{combat,list},meta]=await Promise.all([read(),OBR.room.getMetadata()]);
- const room=meta[NS]||{},pid=OBR.player.id,st=loadState(pid);
+ const room=meta[NS]||{},pid=OBR.player.id,st=loadState(pid),gm=await OBR.player.getRole()=="GM";
  const up={[COMBAT]:{round:1,...combat,on:true,turn:null,call:Date.now()},[PICK]:undefined};
  for(const{id,...e}of list){
   const c=st.chars.find(c=>c.id==e.c);
-  up[ENTRY+id]={...e,s:e.c&&e.p!=pid?null:toss(room,c?st:plain(st),c||NOSHEET,e.n,"").total};
+  up[ENTRY+id]={...e,s:e.c&&(!gm||e.p!=pid)?null:toss(room,c?st:plain(st),c||NOSHEET,e.n,"").total};
  }
  await OBR.scene.setMetadata(up);
 }

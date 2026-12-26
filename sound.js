@@ -79,6 +79,12 @@ async function playHits(hits,count){
  for(const[ms,v,kind,sides]of hits)hit(t0+ms/1000,set,v,kind,sides,level);
 }
 const FX={
+ // สุ่มเป้าหมาย: ติ๊กตามการ์ดที่วิ่งผ่าน (เสียงสูงขึ้นเรื่อยๆ) แล้วตูมตอนหยุด
+ aim(t,{ticks,end}){
+  ticks.forEach((ms,i)=>{const f=450+750*i/ticks.length;tone(t+ms/1000,"square",f,f*.6,.1,.05)});
+  const e=t+end/1000;tone(e,"sine",140,42,.75,.6);burst(e,900,.6,.35,.35);
+  [523,784,1047].forEach((f,i)=>tone(e+.06+i*.07,"triangle",f,f,.22,.8,.01));
+ },
  // ออกสูงสุด: แตรชัยชนะ ตามด้วยประกายวิบวับ
  crit(t){
   tone(t,"sine",130,48,.55,.5);
@@ -99,9 +105,10 @@ const FX={
   });
  },
 };
-function perform({hits,count,fx}){
+function perform(m){
+ const{hits,count,fx}=m;
  if(hits)playHits(hits,count).catch(console.error);
- if(fx)FX[fx]?.(ac.currentTime+.02);
+ if(fx)FX[fx]?.(ac.currentTime+.02,m);
 }
 
 // หน้าทอยเรียกใช้: เล่นเอง ถ้าเบราว์เซอร์บล็อกก็ฝากหน้าชีทเล่นแทน
