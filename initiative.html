@@ -153,13 +153,13 @@ function followTurn(){
  if(a.top<b.top)box.scrollTop-=b.top-a.top;else if(a.bottom>b.bottom)box.scrollTop+=a.bottom-b.bottom;
 }
 async function draw(){render();await fit();followTurn()}
-// อนิเมชันตามที่แต่ละคนตั้งไว้: full (background เปิดเต็มจอ), win (ในหน้าต่างนี้), off
+// อนิเมชันตามที่ GM ตั้ง (ติดมากับผลสุ่ม): full (background เปิดเต็มจอ), win (ในหน้าต่างนี้), off
 const closeBox=()=>{$box.hidden=true;$box.replaceChildren()};
 function startAim(){
  clearTimeout(spinTimer);closeBox();
- const mode=st.aim||"full",d=aimCards(init,gm,pid);
+ const mode=init.pick.mode||"full",d=aimCards(init,gm,pid);
  if(mode=="off"||!d){spin=0;if(mode=="off"&&localStorage.getItem(MIN)&&hitName())say("สุ่มได้: "+hitName(),"INFO");return}
- spin=d.ts;spinTimer=setTimeout(reveal,9000);
+ spin=d.ts;spinTimer=setTimeout(reveal,15000);
  if(mode!="win")return;
  const f=document.createElement("iframe");f.title="สุ่มเป้าหมาย";
  f.src="aim.html#"+encodeURIComponent(JSON.stringify({...d,mini:true,sound:room.allowSound!==false,ui:st.ui}));
@@ -190,7 +190,7 @@ function click(ev){
  // เช็กซ้ำตอนทำจริง กดรัวจะได้ไม่ข้ามเกินหนึ่งเทิร์น
  if(a=="skip")return run(async()=>{const now=readInit(await OBR.scene.getMetadata());if(now.combat?.turn==k&&now.list.find(x=>x.id==k)?.p==pid)await step(1)});
  if(a=="mark"&&e)return run(()=>setMark(k));
- if(a=="aim")return run(()=>pickTarget(marking(),sees));
+ if(a=="aim")return run(()=>pickTarget(marking(),sees,room.aim));
  if(a=="close")return OBR.broadcast.sendMessage(CMD,{cmd:"hide"},{destination:"LOCAL"});
  if(a=="row"){open=open==k?null:k;return draw()}
  if(a=="roll")return rollInit().catch(x=>say(x.message,"ERROR"));
@@ -216,6 +216,9 @@ OBR.onReady(async()=>{
  pid=OBR.player.id;theme();relaySpeaker();
  const[role,name,meta,scene]=await Promise.all([OBR.player.getRole(),OBR.player.getName(),OBR.room.getMetadata(),OBR.scene.getMetadata()]);
  gm=role=="GM";who=name;room=meta[NS]||{};init=readInit(scene);
+ // หน้าต่างเพิ่งเปิดตอนกำลังสุ่มอยู่: รอให้จบก่อนค่อยเฉลย
+ const[ts,at]=(localStorage.getItem(NS+":spin")||"").split(" "),left=7000-(Date.now()-at);
+ if(ts==init.pick?.ts&&left>0){spin=init.pick.ts;spinTimer=setTimeout(reveal,left)}
  $win.hidden=false;await draw();document.fonts.ready.then(fit);
  // ถูกเปิดใหม่หรือเปลี่ยนขนาดจากข้างนอก: วัดความสูงอีกรอบ
  addEventListener("resize",fit);setTimeout(fit,500);

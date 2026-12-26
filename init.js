@@ -45,9 +45,9 @@ export async function setMark(id){
  await OBR.scene.setMetadata({[TARGET+id]:marks.includes(id)?undefined:true});
 }
 // useMarks=false คือ GM ปิดการติ๊ก: สุ่มจากทุกตัวที่คนกดมองเห็น
-export async function pickTarget(useMarks,canSee){
+export async function pickTarget(useMarks,canSee,mode){
  const{list,marks}=await read(),pool=list.filter(e=>canSee(e)&&(!useMarks||marks.includes(e.id)));
- if(pool.length)await OBR.scene.setMetadata({[PICK]:{id:pool[rnd(pool.length)-1].id,pool:pool.map(e=>e.id),ts:Date.now()}});
+ if(pool.length)await OBR.scene.setMetadata({[PICK]:{id:pool[rnd(pool.length)-1].id,pool:pool.map(e=>e.id),mode:mode||"full",ts:Date.now()}});
 }
 
 export function loadState(pid){

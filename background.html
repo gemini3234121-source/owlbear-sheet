@@ -11,6 +11,12 @@ const RIGHT=72;
 const corner=async(y,v)=>({anchorReference:"POSITION",anchorPosition:{left:await OBR.viewport.getWidth()-RIGHT,top:y},transformOrigin:{horizontal:"RIGHT",vertical:v},disableClickAway:true});
 OBR.onReady(async()=>{
  import("https://esm.sh/three@0.160.0");import("https://esm.sh/cannon-es@0.20.0");
+ // โหลดของที่หน้าอนิเมชันใช้เก็บไว้ก่อน ผู้เล่นใหม่จะได้ไม่ช้า
+ import("./themes.js");import("./sound.js");
+ // สุ่มเป้าหมาย: ปิดอนิเมชันหลังหยุดแล้วจริง ไม่ใช่นับจากตอนเปิด (เครื่องที่โหลดช้าจะได้ไม่โดนตัด)
+ const AIM=NS+"/aim";let aimTs,aimTimer;
+ const closeAim=()=>Promise.allSettled([OBR.modal.close(AIM),OBR.popover.close(AIM)]);
+ const closeAimIn=ms=>{clearTimeout(aimTimer);aimTimer=setTimeout(closeAim,ms)};
  const play=player(async m=>{
   const url=page("roll.html",m);
   if(m.full)await OBR.modal.open({id:full,url,fullScreen:true,hidePaper:true,hideBackdrop:true,disablePointerEvents:true});
@@ -25,7 +31,10 @@ OBR.onReady(async()=>{
  // ลงทะเบียนเมนูก่อน await ทุกตัว ส่วนอื่นพลาดตอนเปิดห้อง ปุ่มจะได้ไม่หาย
  // รอจนเต๋าหยุด (roll.html แจ้งเวลามาทาง BroadcastChannel) แล้วค่อยบันทึกแต้ม
  const waits=new Map;
- new BroadcastChannel(NS).onmessage=({data})=>waits.get(data.id)?.(data.ms);
+ new BroadcastChannel(NS).onmessage=({data})=>{
+  if(data.aimed){if(data.aimed==aimTs)closeAimIn(3000)}
+  else waits.get(data.id)?.(data.ms);
+ };
  const diceDone=id=>new Promise(res=>{
   const t=setTimeout(res,6000);
   waits.set(id,ms=>{clearTimeout(t);waits.delete(id);setTimeout(res,ms)});
@@ -118,18 +127,26 @@ OBR.onReady(async()=>{
   lastW=w;if(winState)winState=null;win();shown=undefined;update();
  },1000);
 
- // ---------- สุ่มเป้าหมาย: อนิเมชันเต็มจอบนเครื่องทุกคน ----------
- const AIM=NS+"/aim";let aimTs,aimTimer;
+ // ---------- สุ่มเป้าหมาย: ทุกเครื่องใช้รูปแบบเดียวกับที่มากับผลสุ่ม ----------
  const seenAim=async()=>{if(await OBR.scene.isReady())aimTs=(await OBR.scene.getMetadata())[PICK]?.ts};
  await seenAim().catch(console.error);OBR.scene.onReadyChange(seenAim);
  OBR.scene.onMetadataChange(async meta=>{
   const p=meta[PICK];if(!p?.pool||p.ts==aimTs)return;aimTs=p.ts;
-  const st=loadState(OBR.player.id);if((st.aim||"full")!="full")return;
+  const mode=p.mode||"full";
+  if(mode!="off")localStorage.setItem(NS+":spin",p.ts+" "+Date.now());
+  clearTimeout(aimTimer);await closeAim();
+  // หน้าต่าง Initiative เปิดอยู่: แบบ "ในหน้าต่าง" กับ "ไม่มี" มันแสดงเอง
+  if(mode!="full"&&winState)return;
   const d=aimCards(readInit(meta),await OBR.player.getRole()=="GM",OBR.player.id);if(!d)return;
+  if(mode=="off")return say("สุ่มได้: "+d.cards[d.w].n,"INFO");
   const sound=((await OBR.room.getMetadata())[NS]||{}).allowSound!==false;
-  clearTimeout(aimTimer);await OBR.modal.close(AIM);
-  await OBR.modal.open({id:AIM,url:page("aim.html",{...d,sound,ui:st.ui}),fullScreen:true,hidePaper:true,hideBackdrop:true,disablePointerEvents:true});
-  aimTimer=setTimeout(()=>OBR.modal.close(AIM),9500);
+  const data={...d,sound,ui:loadState(OBR.player.id).ui};
+  const spot=mode=="win"&&await corner(68,"TOP");
+  if(p.ts!=aimTs)return;
+  // แบบ "ในหน้าต่าง" แต่หน้าต่างปิดอยู่: เปิดกรอบเล็กตรงตำแหน่งเดิมแทน จะได้ไม่พลาด
+  if(spot)await OBR.popover.open({id:AIM,url:page("aim.html",{...data,mini:true,solo:true}),width:244,height:230,hidePaper:true,...spot});
+  else await OBR.modal.open({id:AIM,url:page("aim.html",data),fullScreen:true,hidePaper:true,hideBackdrop:true,disablePointerEvents:true});
+  closeAimIn(20000);
  });
 
  // ---------- ชื่อตามโทเคน (เครื่อง GM เขียนคนเดียว) ----------
