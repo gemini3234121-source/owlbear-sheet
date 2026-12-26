@@ -48,14 +48,21 @@ export function makeRoll({st,rule,who,label,pool,bonus,note=sg(bonus),hidden}){
  return{id:crypto.randomUUID(),who,label,total,detail,hidden,dice:dice.flatMap(d=>d.x?d.p.map(p=>({...p,x:1})):d.p),col:[st.die,st.num],pat:st.pat||"solid",...nat(dice),full:st.full};
 }
 // คำขอที่ไม่มีเต๋า (เช่น str) จะใช้เต๋าสเตตัสของห้อง
-export const withDie=(f,room)=>/d\d/.test(f)?f:`${room?.count||1}d${room?.die||20}+${f}`;
+// c.dice เก็บเฉพาะสเตตัสที่ใช้เต๋าพิเศษ ตัวที่ไม่มีจะใช้เต๋าของห้อง
+export const roomDice=room=>`${room?.count||1}d${room?.die||20}`;
+export const statDice=(c,k,room)=>c?.dice?.[k]||roomDice(room);
+export function withDie(f,room,c){
+ if(/d\d/.test(f))return f;
+ const m=f.match(/str|dex|con|int|wis|cha/gi);
+ return`${m?.length==1?statDice(c,m[0].toUpperCase(),room):roomDice(room)}+${f}`;
+}
 export function bonusOf(st,c,x){
  const parts=x.stats.map(([g,n])=>[n,g*sm(c,n)]),bonus=parts.reduce((t,[,v])=>t+v,x.flat+st.gmod);
  const note=[...parts.map(([n,v])=>`${n} ${sg(v)}`),x.flat&&sg(x.flat),st.gmod&&`Modify ${sg(st.gmod)}`].filter(Boolean).join(", ");
  return{bonus,note};
 }
 export function reqRoll(f,{st,room,who}){
- const c=st.chars[st.cur],x=parse(withDie(f,room));if(x.err)return;
+ const c=st.chars[st.cur],x=parse(withDie(f,room,c));if(x.err)return;
  return makeRoll({st,rule:room?.rule||"total",who,label:`${c.name} ${f.toUpperCase()}`,pool:x.pool,...bonusOf(st,c,x)});
 }
 // คิวแอนิเมชัน: เล่นทีละอัน ถ้ามีคนอื่นรอคิวอยู่จะเล่นเร็วขึ้นและไม่ค้างผลนาน

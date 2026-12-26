@@ -71,6 +71,18 @@ body:not([data-view=sheet]) #sheet, body:not([data-view=dice]) #dice, body:not([
 .initbar .icon { width: 40px; flex: none; }
 .note { margin: 0; font-size: 12px; color: var(--muted); }
 
+/* ---------- โหมดแก้เต๋าสเตตัส ---------- */
+.initbar .wrench { flex: none; width: 64px; margin-left: auto; padding: 3px; justify-content: flex-start; background: var(--line); }
+.wrench i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--card); transition: transform .2s; }
+.wrench .ico { width: 17px; height: 17px; }
+.initbar .wrench[aria-checked=true] { background: var(--ac); }
+.wrench[aria-checked=true] i { transform: translateX(24px); }
+.edithint { display: none; margin-bottom: 8px; }
+.dc { display: none; max-width: 100%; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--muted); border-radius: 99px; }
+.dc.own { background: var(--soft); color: var(--tx); font-weight: 500; }
+.editing .edithint, .editing .dc, .has-own .dc { display: block; }
+.editing .stat { border: 1px dashed var(--ac); }
+
 /* ---------- ค่าสเตตัส ---------- */
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .stat { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }

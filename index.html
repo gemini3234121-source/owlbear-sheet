@@ -31,7 +31,7 @@
 
 <script type="module">
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
-import{NS,REQ,S,D,sg,newChar,sm,parse,makeRoll,withDie,bonusOf,reqRoll,player}from"./core.js";
+import{NS,REQ,S,D,sg,newChar,sm,parse,makeRoll,withDie,bonusOf,reqRoll,player,roomDice,statDice}from"./core.js";
 import{readHistory}from"./history.js";
 import{LINK,readInit,loadState,formulaOf,showFormula,say,tokenName,link,unlink,charEntry,commit,showWindow,startCombat,cramped,markRolling,rollingLeft}from"./init.js";
 import{UI,DICE,PATTERN_NAMES,theme,pattern,applyTheme,dieIcon,isLite,lum}from"./themes.js";
@@ -43,6 +43,7 @@ const wideMQ=matchMedia("(min-width:700px)");
 const PTS={4:"16,3 30,28 2,28",6:"5,5 27,5 27,27 5,27",8:"16,2 29,16 16,30 3,16",10:"16,2 30,19 16,30 2,19",12:"16,2 30,12 25,29 7,29 2,12",20:"16,2 29,9 29,23 16,30 3,23 3,9",100:"16,2 30,19 16,30 2,19"};
 const HEX='<svg viewBox="0 0 66 72" aria-hidden="true"><path d="M33 3L63 20V52L33 69 3 52V20z"/><path class="facet" d="M33 14L52 49H14zM33 3V14M63 20L33 14 3 20M3 52L14 49 33 69 52 49 63 52M3 20L14 49M63 20L52 49"/></svg>';
 const I={
+ wrench:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
  sheet:'<path d="M7 3h11v15a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-2h12v2a3 3 0 0 0 3 3M7 3v13M10 7h5M10 11h5"/>',
  die:'<path d="M12 2l9 5v10l-9 5-9-5V7zM12 7l5 9H7zM12 2v5M3 7l4 9M21 7l-4 9M7 16l5 6 5-6"/>',
  theme:'<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2s0-2.5 2-2.5H18a3 3 0 0 0 3-3C21 7.5 17 3 12 3z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 7.5h.01M17.5 11h.01"/>',
@@ -57,7 +58,7 @@ const I={
 };
 const ico=n=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 
-let view="sheet",pick={},hidden=false,rqf="",req=null,drawer=null,opener=null,armed=null,last=null,lastTimer,notice="";
+let view="sheet",pick={},hidden=false,rqf="",req=null,drawer=null,opener=null,armed=null,last=null,lastTimer,notice="",editDice=false;
 let st,key,who,gm,room={},canWide=false;
 let ini=readInit(),sceneReady=false,links={},rolling=false,rollTimer;
 
@@ -99,6 +100,9 @@ function bump(f,n){
  return(m?f.slice(0,m.index):f.replace(/[+-]$/,""))+(v?sg(v):"");
 }
 
+const sdErr=f=>{const x=parse(f);return x.err||(x.stats.length?"ใส่แค่เต๋ากับตัวเลข ค่าสเตตัสบวกให้เอง":"")};
+const sdInfo=(c,k,f)=>sdErr(f)||info(c,`${f}+${k.toLowerCase()}`);
+
 // ---------- วาดหน้าจอ ----------
 function applySheet(){applyTheme(st.ui);document.documentElement.style.colorScheme=lum(theme(st.ui)[0])>.5?"light":"dark"}
 function renderHead(){
@@ -117,11 +121,11 @@ function renderBanner(){
 function initBar(){
  const on=ini.combat?.on,need=!gm&&!rolled();
  const label=rolling?"กำลังทอย…":gm?(on?"ดู Initiative":"เริ่ม Combat"):need?"ทอย Initiative":"ดู Initiative";
- return`<div class="initbar"><button class="${on&&need?"primary":""}" data-a="init" ${rolling?"disabled":""}>${ico("swords")}<span>${label}</span><small>${esc(showFormula(formulaOf(room)))}</small></button>${gm?`<button class="icon" data-a="initf" aria-haspopup="dialog" title="ตั้งเต๋า Initiative" aria-label="ตั้งเต๋า Initiative">${ico("edit")}</button>`:""}</div>`;
+ return`<div class="initbar"><button class="${on&&need?"primary":""}" data-a="init" ${rolling?"disabled":""}>${ico("swords")}<span>${label}</span><small>${esc(showFormula(formulaOf(room)))}</small></button>${gm?`<button class="icon" data-a="initf" aria-haspopup="dialog" title="ตั้งเต๋า Initiative" aria-label="ตั้งเต๋า Initiative">${ico("edit")}</button>`:""}<button class="wrench" role="switch" aria-checked="${editDice}" data-a="wrench" aria-label="โหมดแก้เต๋าสเตตัส" title="โหมดแก้เต๋าสเตตัส"><i>${ico("wrench")}</i></button></div>`;
 }
 function renderSheet(){
  const c=cur();
- $("sheet").innerHTML=initBar()+`<div class="stats">${S.map(k=>{const b=c.buff[k]||0;return`<div class="stat ${b>0?"up":b<0?"down":""}"><button class="roll" data-a="stat" data-k="${k}" aria-label="ทอย ${k} ${sg(sm(c,k))}"><span class="key">${k}</span><span class="hex">${HEX}<b>${sg(sm(c,k))}</b></span></button><button class="score" data-a="statm" data-k="${k}" aria-label="แก้ค่า ${k}">${c.stats[k]}${b?`<span class="tag ${b<0?"neg":""}">${sg(b)}</span>`:""}${ico("edit")}</button></div>`}).join("")}</div>
+ $("sheet").innerHTML=initBar()+`<p class="note edithint">แตะสเตตัสที่อยากเปลี่ยนเต๋า</p><div class="stats ${S.some(k=>c.dice?.[k])?"has-own":""}">${S.map(k=>{const b=c.buff[k]||0;return`<div class="stat ${b>0?"up":b<0?"down":""}"><button class="roll" data-a="stat" data-k="${k}" aria-label="ทอย ${k} ${sg(sm(c,k))}"><span class="key">${k}</span><span class="hex">${HEX}<b>${sg(sm(c,k))}</b></span><span class="dc ${c.dice?.[k]?"own":""}">${esc(statDice(c,k,cfg()))}</span></button><button class="score" data-a="statm" data-k="${k}" aria-label="แก้ค่า ${k}">${c.stats[k]}${b?`<span class="tag ${b<0?"neg":""}">${sg(b)}</span>`:""}${ico("edit")}</button></div>`}).join("")}</div>
  <h2>ชุดทอย</h2>
  <div class="presets">${c.presets.map((p,i)=>`<div class="preset"><button class="go" data-a="preset" data-k="${i}">${ico("die")}<span><b>${esc(p.name)}</b><small>${esc(fx(p))}</small></span></button><button class="icon" data-a="pedit" data-k="${i}" aria-label="แก้ไข ${esc(p.name)}">${ico("edit")}</button></div>`).join("")}<button class="add" data-a="new">+ เพิ่มชุดทอย</button></div>`;
 }
@@ -189,6 +193,8 @@ function renderDrawer(){
  else if(drawer.type=="preset")p.innerHTML=`${head(drawer.i==null?"สร้างชุดทอย":"แก้ไขชุดทอย")}<div class="stack"><input id="pname" placeholder="ชื่อ เช่น ดาเมจดาบ" value="${esc(drawer.name)}" aria-label="ชื่อชุดทอย"><input id="pf" aria-label="สูตรทอย" placeholder="1d10+2d4+str+1" value="${esc(drawer.f)}" autocapitalize="off" autocomplete="off" spellcheck="false"><p id="pv" aria-live="polite">${esc(info(c,drawer.f))}</p>
  <div class="chips">${D.map(s=>chip("d"+s)).join("")}<button data-a="cut">ลบตัวท้าย</button></div><div class="chips six">${S.map(k=>chip(k.toLowerCase(),k)).join("")}</div><div class="two"><button data-a="bump" data-d="-1">Modify −1</button><button data-a="bump" data-d="1">Modify +1</button></div>
  <button class="primary big" data-a="psave">บันทึกชุดทอย</button>${drawer.i==null?"":`<button class="danger ghost" data-a="pdel">ลบชุดทอยนี้</button>`}</div>`;
+ else if(drawer.type=="sdice"){const k=drawer.k;
+  p.innerHTML=`${head("เต๋า "+k)}<div class="stack"><input id="sdf" value="${esc(drawer.f)}" placeholder="เช่น 1d8+1d6" aria-label="เต๋าของ ${k}" autocapitalize="off" autocomplete="off" spellcheck="false"><p id="sdv" class="note" aria-live="polite">${esc(sdInfo(c,k,drawer.f))}</p><div class="chips">${D.map(s=>`<button data-a="sdins" data-k="d${s}">d${s}</button>`).join("")}<button data-a="sdclr">ล้าง</button></div><button class="primary big" data-a="sdsave">บันทึกเต๋า ${k}</button>${c.dice?.[k]?`<button class="ghost" data-a="sdreset">กลับไปใช้ค่าห้อง (${roomDice(cfg())})</button>`:""}</div>`}
  else p.innerHTML=`${head("ขอให้ผู้เล่นทอย")}<div class="stack"><div class="three">${S.map(k=>`<button data-a="rq" data-k="${k}">${k}</button>`).join("")}</div><input id="rqf" placeholder="${formula()||"1d100 หรือ str+2"}" value="${esc(rqf)}" aria-label="สูตรที่ขอให้ทอย" autocapitalize="off" autocomplete="off"><button class="primary big" data-a="rqsend">ส่งคำขอ</button></div>`;
 }
 function openDrawer(d){
@@ -203,6 +209,13 @@ function closeDrawer(){
 function savePreset(){
  const c=cur(),f=$("pf").value.replace(/\s+/g,"").toLowerCase(),x=parse(f);if(x.err){$("pv").textContent=x.err;return}
  const p={name:$("pname").value.trim()||"preset",f};drawer.i==null?c.presets.push(p):c.presets[drawer.i]=p;
+ save();render();closeDrawer();
+}
+
+function saveDice(f){
+ const c=cur(),k=drawer.k;f=f.replace(/\s+/g,"").toLowerCase();
+ const err=sdErr(f);if(err){$("sdv").textContent=err;return}
+ c.dice??={};if(f==roomDice(cfg()))delete c.dice[k];else c.dice[k]=f;
  save();render();closeDrawer();
 }
 
@@ -283,8 +296,10 @@ function click(e){
  const{a,k,d}=b.dataset,c=cur();
  if(a=="stat"){
   const r=cfg(),tile=b.closest(".stat");
+  if(tile&&editDice)return openDrawer({type:"sdice",k,f:statDice(c,k,r)});
+  const x=parse(statDice(c,k,r));if(x.err)return;
   if(tile){tile.classList.remove("spin");void tile.offsetWidth;tile.classList.add("spin")}else closeDrawer();
-  return roll(`${c.name} ${k}`,[[r.die,r.count]],sm(c,k)+st.gmod);
+  return roll(`${c.name} ${k}`,x.pool,sm(c,k)+x.flat+st.gmod);
  }
  if(a=="preset"){const p=c.presets[k],x=parse(fx(p));if(x.err)return;const{bonus,note}=bonusOf(st,c,x);return roll(`${c.name} ${p.name}`,x.pool,bonus,note)}
  if(a=="go"){roll(`${c.name} ${formula()}`,D.filter(s=>pick[s]).map(s=>[s,pick[s]]),st.gmod,st.gmod?`Modify ${sg(st.gmod)}`:"",hidden,true);pick={};return renderDice()}
@@ -328,6 +343,10 @@ function click(e){
   pick={};rqf="";closeDrawer();renderDice();return OBR.room.setMetadata({[REQ]:{id:crypto.randomUUID(),f,ts:Date.now()}});
  }
  if(a=="rqx")return OBR.room.setMetadata({[REQ]:undefined});
+ if(a=="wrench"){editDice=!editDice;b.setAttribute("aria-checked",editDice);return $("sheet").classList.toggle("editing",editDice)}
+ if(a=="sdins"||a=="sdclr"){const i=$("sdf");i.value=a=="sdins"?ins(i.value,k):"";drawer.f=i.value;$("sdv").textContent=sdInfo(c,drawer.k,i.value);return}
+ if(a=="sdsave")return saveDice($("sdf").value);
+ if(a=="sdreset"){delete c.dice[drawer.k];save();render();return closeDrawer()}
  // ปุ่มที่แก้ข้อมูลตัวละคร
  if(a=="add")st.cur=st.chars.push(newChar())-1;
  else if(a=="del"){if(armed!=c){armed=c;b.textContent="กดอีกครั้งเพื่อลบ";return}armed=null;st.chars.splice(st.cur,1);if(!st.chars.length)st.chars=[newChar()];st.cur=0}
@@ -384,12 +403,14 @@ OBR.onReady(async()=>{
   if(t.id=="rqf")rqf=t.value;
   if(t.id=="pf"){drawer.f=t.value;$("pv").textContent=info(cur(),t.value)}
   if(t.id=="pname")drawer.name=t.value;
+  if(t.id=="sdf"){drawer.f=t.value;$("sdv").textContent=sdInfo(cur(),drawer.k,t.value)}
   if(t.id=="initf")$("fv").textContent=formulaError(t.value)||"ค่าสเตตัสจะใช้ของตัวละครแต่ละคน";
  });
  document.addEventListener("keydown",e=>{
   if(!drawer||e.isComposing)return;
   if(e.key=="Escape")closeDrawer();
   else if(e.key=="Enter"&&["pf","pname"].includes(e.target.id))savePreset();
+  else if(e.key=="Enter"&&e.target.id=="sdf")saveDice(e.target.value);
   else if(e.key=="Enter"&&e.target.id=="rqf")$("drawer").querySelector("[data-a=rqsend]").click();
   else if(e.key=="Enter"&&e.target.id=="initf")setFormula(e.target.value);
  });

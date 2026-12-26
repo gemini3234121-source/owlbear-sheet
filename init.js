@@ -74,7 +74,7 @@ export function rollingLeft(charId){
 const NOSHEET={stats:Object.fromEntries(S.map(k=>[k,10])),buff:{}};
 const plain=st=>({...st,adv:0,gmod:0});
 function toss(room,st,c,name,who){
- const x=parse(withDie(formulaOf(room),room));if(x.err)throw new Error("สูตร Initiative ไม่ถูกต้อง: "+x.err);
+ const x=parse(withDie(formulaOf(room),room,c));if(x.err)throw new Error("สูตร Initiative ไม่ถูกต้อง: "+x.err);
  return makeRoll({st,rule:room.rule||"total",who,label:`${name} Initiative`,pool:x.pool,...bonusOf(st,c,x)});
 }
 export async function charEntry({st,c,room,who,token}){
