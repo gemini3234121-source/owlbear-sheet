@@ -58,7 +58,10 @@ function finish(){
 
 async function roll3d(){
  const ready=snd.dice||snd.fx?prepare():null;
- const[T,C]=await Promise.all([import("https://esm.sh/three@0.160.0"),import("https://esm.sh/cannon-es@0.20.0")]);
+ // ผู้เล่นใหม่ยังไม่มีแคช ไลบรารี 3D อาจโหลดช้ามาก: รอไม่เกิน 2.5 วิ แล้วบอกผลเลยโดยไม่มีเต๋า 3D
+ const libs=await Promise.race([Promise.all([import("https://esm.sh/three@0.160.0"),import("https://esm.sh/cannon-es@0.20.0")]),new Promise(r=>setTimeout(r,2500))]);
+ if(!libs){report(0);finish();return}
+ const[T,C]=libs;
  const count=m.dice.length;
  const base=big?Math.max(40,Math.min(55,W/9)):Math.max(34,Math.min(46,W/10)),reserve=Math.min(big?140:m.tray?50:80,H*.3);
  // ย่อเต๋าให้พอวางชั้นเดียวได้ ไม่ต้องกองทับกัน

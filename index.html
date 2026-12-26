@@ -12,7 +12,7 @@
 .wrench .ico { width: 17px; height: 17px; }
 .initbar .wrench[aria-checked=true] { background: var(--ac); }
 .wrench[aria-checked=true] i { transform: translateX(24px); }
-.initbar .peek { flex: none; padding: 0 10px; gap: 5px; }
+.peek { flex: none; display: flex; align-items: center; gap: 5px; padding: 0 10px; font-size: 13px; }
 .dc { display: none; max-width: 100%; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; border-radius: 99px; }
 .has-own .dc { display: block; visibility: hidden; }
 .has-own .dc.own { visibility: visible; background: var(--soft); font-weight: 500; }
@@ -137,7 +137,7 @@ const sdInfo=(c,k,f)=>sdErr(f)||info(c,`${f}+${k.toLowerCase()}`);
 function applySheet(){applyTheme(st.ui);document.documentElement.style.colorScheme=lum(theme(st.ui)[0])>.5?"light":"dark"}
 function renderHead(){
  const c=cur(),wide=wideMQ.matches;
- $("head").innerHTML=`<button class="who" data-a="chars" aria-haspopup="dialog" title="เลือกหรือแก้ไขตัวละคร">${avatar(c)}<span class="nm">${esc(c.name)}</span>${ico("chevron")}</button>${canWide?`<button class="icon" data-a="wide" title="${wide?"ย่อหน้าต่าง":"ขยาย ดูชีทกับเต๋าพร้อมกัน"}" aria-label="${wide?"ย่อหน้าต่าง":"ขยายหน้าต่าง"}">${ico(wide?"narrow":"wide")}</button>`:""}`;
+ $("head").innerHTML=`<button class="who" data-a="chars" aria-haspopup="dialog" title="เลือกหรือแก้ไขตัวละคร">${avatar(c)}<span class="nm">${esc(c.name)}</span>${ico("chevron")}</button><button class="peek" data-a="peek" title="ดู Initiative โดยไม่ทอย" aria-label="ดู Initiative โดยไม่ทอย">${ico("eye")}Initiative</button>${canWide?`<button class="icon" data-a="wide" title="${wide?"ย่อหน้าต่าง":"ขยาย ดูชีทกับเต๋าพร้อมกัน"}" aria-label="${wide?"ย่อหน้าต่าง":"ขยายหน้าต่าง"}">${ico(wide?"narrow":"wide")}</button>`:""}`;
 }
 function renderBanner(){
  const f=pending()?esc(req.f.toUpperCase()):"";
@@ -151,7 +151,7 @@ function renderBanner(){
 function initBar(){
  const on=ini.combat?.on,need=!gm&&!rolled();
  const label=rolling?"กำลังทอย…":gm?(on?"ดู Initiative":"เริ่ม Combat"):need?"ทอย Initiative":"ดู Initiative";
- return`<div class="initbar"><button class="${on&&need?"primary":""}" data-a="init" ${rolling?"disabled":""}>${ico("swords")}<span>${label}</span><small>${esc(showFormula(formulaOf(room)))}</small></button>${need?`<button class="peek" data-a="peek" title="ดู Initiative โดยไม่ทอย" aria-label="ดู Initiative โดยไม่ทอย">${ico("eye")}ดู</button>`:""}${gm?`<button class="icon" data-a="initf" aria-haspopup="dialog" title="ตั้งเต๋า Initiative" aria-label="ตั้งเต๋า Initiative">${ico("edit")}</button>`:""}<span class="editlabel"><b>กำลังแก้เต๋าสเตตัส</b><small>แตะช่องที่อยากเปลี่ยน (v4)</small></span><button class="wrench" role="switch" aria-checked="${editDice}" data-a="wrench" data-k="w" aria-label="โหมดแก้เต๋าสเตตัส" title="โหมดแก้เต๋าสเตตัส"><i>${ico("wrench")}</i></button></div>`;
+ return`<div class="initbar"><button class="${on&&need?"primary":""}" data-a="init" ${rolling?"disabled":""}>${ico("swords")}<span>${label}</span><small>${esc(showFormula(formulaOf(room)))}</small></button>${gm?`<button class="icon" data-a="initf" aria-haspopup="dialog" title="ตั้งเต๋า Initiative" aria-label="ตั้งเต๋า Initiative">${ico("edit")}</button>`:""}<span class="editlabel"><b>กำลังแก้เต๋าสเตตัส</b><small>แตะช่องที่อยากเปลี่ยน (v4)</small></span><button class="wrench" role="switch" aria-checked="${editDice}" data-a="wrench" data-k="w" aria-label="โหมดแก้เต๋าสเตตัส" title="โหมดแก้เต๋าสเตตัส"><i>${ico("wrench")}</i></button></div>`;
 }
 function renderSheet(){
  const c=cur();
