@@ -5,6 +5,35 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@300;500&family=Trirong:wght@600;700&display=swap" rel="stylesheet">
 <link href="style.css" rel="stylesheet">
+<style>
+/* ---------- โหมดแก้เต๋าสเตตัส ---------- */
+.initbar .wrench { flex: none; width: 64px; margin-left: auto; padding: 3px; justify-content: flex-start; background: var(--line); }
+.wrench i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--card); transition: transform .2s; }
+.wrench .ico { width: 17px; height: 17px; }
+.initbar .wrench[aria-checked=true] { background: var(--ac); }
+.wrench[aria-checked=true] i { transform: translateX(24px); }
+.dc { display: none; max-width: 100%; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; border-radius: 99px; }
+.has-own .dc { display: block; visibility: hidden; }
+.has-own .dc.own { visibility: visible; background: var(--soft); font-weight: 500; }
+.editlabel, .hd, .chg { display: none; }
+.val, .chg { align-items: center; gap: 6px; }
+.val { display: inline-flex; }
+/* ตอนเปิดโหมดแก้ไข */
+#sheet.editing .initbar button:not(.wrench) { display: none; }
+#sheet.editing .editlabel { display: grid; flex: 1; min-width: 0; min-height: 40px; align-content: center; padding: 2px 16px; line-height: 1.25; border-radius: 99px; background: var(--ac); color: var(--bg); }
+#sheet.editing .editlabel b { font-weight: 500; }
+#sheet.editing .editlabel small { color: inherit; }
+#sheet.editing .stat { border: 2px dashed var(--ac); background: var(--soft); }
+#sheet.editing .hex svg { fill: var(--card); stroke-dasharray: 6 4; }
+#sheet.editing .own .hex svg { fill: color-mix(in srgb, var(--ac) 40%, var(--card)); stroke-dasharray: none; }
+#sheet.editing .hex svg .facet, #sheet.editing .hex b, #sheet.editing .val { display: none; }
+#sheet.editing .hd { display: block; position: relative; text-align: center; font: 600 14px/1.15 var(--display); }
+#sheet.editing .dc { visibility: hidden; }
+#sheet.editing .chg { display: inline-flex; }
+#sheet.editing .stat .score { padding: 0 4px; background: var(--ac); color: var(--bg); font: 500 13px Mitr, sans-serif; }
+#sheet.editing .score svg { opacity: 1; }
+#sheet.editing h2, #sheet.editing .presets { opacity: .3; pointer-events: none; }
+</style>
 
 <div id="boot">กำลังเชื่อมต่อ Owlbear…</div>
 <div id="app" hidden>
@@ -121,7 +150,7 @@ function renderBanner(){
 function initBar(){
  const on=ini.combat?.on,need=!gm&&!rolled();
  const label=rolling?"กำลังทอย…":gm?(on?"ดู Initiative":"เริ่ม Combat"):need?"ทอย Initiative":"ดู Initiative";
- return`<div class="initbar"><button class="${on&&need?"primary":""}" data-a="init" ${rolling?"disabled":""}>${ico("swords")}<span>${label}</span><small>${esc(showFormula(formulaOf(room)))}</small></button>${gm?`<button class="icon" data-a="initf" aria-haspopup="dialog" title="ตั้งเต๋า Initiative" aria-label="ตั้งเต๋า Initiative">${ico("edit")}</button>`:""}<span class="editlabel"><b>กำลังแก้เต๋าสเตตัส</b><small>แตะช่องที่อยากเปลี่ยน</small></span><button class="wrench" role="switch" aria-checked="${editDice}" data-a="wrench" data-k="w" aria-label="โหมดแก้เต๋าสเตตัส" title="โหมดแก้เต๋าสเตตัส"><i>${ico("wrench")}</i></button></div>`;
+ return`<div class="initbar"><button class="${on&&need?"primary":""}" data-a="init" ${rolling?"disabled":""}>${ico("swords")}<span>${label}</span><small>${esc(showFormula(formulaOf(room)))}</small></button>${gm?`<button class="icon" data-a="initf" aria-haspopup="dialog" title="ตั้งเต๋า Initiative" aria-label="ตั้งเต๋า Initiative">${ico("edit")}</button>`:""}<span class="editlabel"><b>กำลังแก้เต๋าสเตตัส</b><small>แตะช่องที่อยากเปลี่ยน (v4)</small></span><button class="wrench" role="switch" aria-checked="${editDice}" data-a="wrench" data-k="w" aria-label="โหมดแก้เต๋าสเตตัส" title="โหมดแก้เต๋าสเตตัส"><i>${ico("wrench")}</i></button></div>`;
 }
 function renderSheet(){
  const c=cur();
