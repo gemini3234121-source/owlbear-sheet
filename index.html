@@ -12,6 +12,7 @@
 .wrench .ico { width: 17px; height: 17px; }
 .initbar .wrench[aria-checked=true] { background: var(--ac); }
 .wrench[aria-checked=true] i { transform: translateX(24px); }
+.initbar .peek { flex: none; padding: 0 10px; gap: 5px; }
 .dc { display: none; max-width: 100%; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; border-radius: 99px; }
 .has-own .dc { display: block; visibility: hidden; }
 .has-own .dc.own { visibility: visible; background: var(--soft); font-weight: 500; }
@@ -150,7 +151,7 @@ function renderBanner(){
 function initBar(){
  const on=ini.combat?.on,need=!gm&&!rolled();
  const label=rolling?"กำลังทอย…":gm?(on?"ดู Initiative":"เริ่ม Combat"):need?"ทอย Initiative":"ดู Initiative";
- return`<div class="initbar"><button class="${on&&need?"primary":""}" data-a="init" ${rolling?"disabled":""}>${ico("swords")}<span>${label}</span><small>${esc(showFormula(formulaOf(room)))}</small></button>${gm?`<button class="icon" data-a="initf" aria-haspopup="dialog" title="ตั้งเต๋า Initiative" aria-label="ตั้งเต๋า Initiative">${ico("edit")}</button>`:""}<span class="editlabel"><b>กำลังแก้เต๋าสเตตัส</b><small>แตะช่องที่อยากเปลี่ยน (v4)</small></span><button class="wrench" role="switch" aria-checked="${editDice}" data-a="wrench" data-k="w" aria-label="โหมดแก้เต๋าสเตตัส" title="โหมดแก้เต๋าสเตตัส"><i>${ico("wrench")}</i></button></div>`;
+ return`<div class="initbar"><button class="${on&&need?"primary":""}" data-a="init" ${rolling?"disabled":""}>${ico("swords")}<span>${label}</span><small>${esc(showFormula(formulaOf(room)))}</small></button>${need?`<button class="peek" data-a="peek" title="ดู Initiative โดยไม่ทอย" aria-label="ดู Initiative โดยไม่ทอย">${ico("eye")}ดู</button>`:""}${gm?`<button class="icon" data-a="initf" aria-haspopup="dialog" title="ตั้งเต๋า Initiative" aria-label="ตั้งเต๋า Initiative">${ico("edit")}</button>`:""}<span class="editlabel"><b>กำลังแก้เต๋าสเตตัส</b><small>แตะช่องที่อยากเปลี่ยน (v4)</small></span><button class="wrench" role="switch" aria-checked="${editDice}" data-a="wrench" data-k="w" aria-label="โหมดแก้เต๋าสเตตัส" title="โหมดแก้เต๋าสเตตัส"><i>${ico("wrench")}</i></button></div>`;
 }
 function renderSheet(){
  const c=cur();
@@ -279,6 +280,11 @@ async function openInit(){
  if(!sceneReady)return say("เปิดแผนที่ (scene) ก่อน ถึงจะใช้ Initiative ได้");
  if(!gm&&!rolled()&&!rollingLeft(cur().id))return rollInit();
  if(gm&&!ini.combat?.on)await startCombat();
+ await openWin();
+}
+// เปิดหน้าต่างอย่างเดียว ไม่ทอย (ผู้เล่นที่เข้ามาทีหลังหรือไม่อยากลงรายชื่อ)
+async function openWin(){
+ if(!sceneReady)return say("เปิดแผนที่ (scene) ก่อน ถึงจะใช้ Initiative ได้");
  await showWindow(true);
  if(await cramped())await OBR.action.close();
 }
@@ -365,6 +371,7 @@ function click(e){
  if(a=="close")return closeDrawer();
  if(a=="hist")return OBR.room.getMetadata().then(m=>openDrawer({type:"hist",list:readHistory(m)}));
  if(a=="init")return openInit();
+ if(a=="peek")return openWin();
  if(a=="initf")return openDrawer({type:"initf"});
  if(a=="fpick")return setFormula(k);
  if(a=="fsave")return setFormula($("initf").value);

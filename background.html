@@ -71,17 +71,19 @@ OBR.onReady(async()=>{
  // ---------- Initiative ----------
  // หน้าต่าง Initiative: เปิดให้ทุกคนเมื่อ GM เริ่ม combat หรือมีคนอยู่ในรายการ
  const winUrl=new URL("initiative.html",location.href).href;
- let winState="",winChain=Promise.resolve();
+ // pinned: กดเปิดเอง จะเปิดค้างแม้ยังไม่มี combat หรือรายชื่อ
+ let winState="",pinned=false,winChain=Promise.resolve();
  const syncWin=async()=>{
   let want="";
   if(await OBR.scene.isReady()){
    const{combat,list}=readInit(await OBR.scene.getMetadata()),gm=await OBR.player.getRole()=="GM";
    // GM เรียกทอย: กางหน้าต่างที่ย่อไว้
    if(combat?.call&&localStorage.getItem(NS+":call")!=combat.call){localStorage.setItem(NS+":call",combat.call);localStorage.removeItem(MIN)}
-   if(combat?.on||list.some(e=>gm||!e.h))want=localStorage.getItem(MIN)?"min":"max";
+   const auto=combat?.on||list.some(e=>gm||!e.h);if(auto)pinned=false;
+   if(auto||pinned)want=localStorage.getItem(MIN)?"min":"max";
    // จอแคบและเปิดชีทอยู่: หลบไปก่อน จะได้ไม่บังปุ่ม
    if(want&&await OBR.action.isOpen()&&await cramped())want="";
-  }
+  }else pinned=false;
   if(want==winState)return;
   await OBR.popover.close(WIN);
   // เว้นด้านบนไว้ให้ปุ่ม "ขอให้ทอย"
@@ -94,7 +96,7 @@ OBR.onReady(async()=>{
  const win=()=>{winChain=winChain.then(syncWin).catch(console.error)};
  OBR.scene.onReadyChange(win);OBR.scene.onMetadataChange(win);OBR.player.onChange(win);OBR.action.onOpenChange(win);
  OBR.broadcast.onMessage(CMD,({data})=>{
-  if(data.cmd){if(data.cmd=="show")winState="?";return win()}
+  if(data.cmd){if(data.cmd=="show"){winState="?";pinned=true}else if(data.cmd=="hide")pinned=false;return win()}
   later(data.id,data.entry,data.wait).catch(console.error);
  });
  win();

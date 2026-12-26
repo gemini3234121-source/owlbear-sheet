@@ -114,6 +114,8 @@ function render(){
   const n=seen.filter(e=>!marking()||marks.includes(e.id)).length,hit=!spin&&hitName();
   foot=`<button class="aim" data-a="aim" ${n&&!spin?"":"disabled"}>${ico("kite")}${spin?"กำลังสุ่ม…":n?"สุ่มเป้าหมาย"+(marking()?` (${n})`:""):"ติ๊กเป้าหมายก่อนสุ่ม"}</button>${hit?`<small aria-live="polite">สุ่มได้: <b>${esc(hit)}</b></small>`:""}`+foot;
  }
+ // ว่างและไม่มี combat = หน้าต่างนี้ถูกกดเปิดเอง ต้องมีทางปิด
+ if(!on&&!seen.length)foot+=`<button class="ghost" data-a="close">ปิดหน้าต่าง</button>`;
  const empty=gm?"รอผู้เล่นทอย หรือเพิ่มจากเมนูของโทเคน":"ยังไม่มีใครอยู่ในรายการ";
  const top=$win.querySelector(".scroll")?.scrollTop||0;
  drawing=true;
@@ -184,6 +186,7 @@ function click(ev){
  if(a=="skip")return run(async()=>{const now=readInit(await OBR.scene.getMetadata());if(now.combat?.turn==k&&now.list.find(x=>x.id==k)?.p==pid)await step(1)});
  if(a=="mark"&&e)return run(()=>setMark(k));
  if(a=="aim")return run(()=>pickTarget(marking(),sees));
+ if(a=="close")return OBR.broadcast.sendMessage(CMD,{cmd:"hide"},{destination:"LOCAL"});
  if(a=="row"){open=open==k?null:k;return draw()}
  if(a=="roll")return rollInit().catch(x=>say(x.message,"ERROR"));
  if(a=="recall"||a=="end"){
