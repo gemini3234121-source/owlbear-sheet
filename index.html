@@ -63,7 +63,7 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
 import{NS,REQ,S,D,sg,newChar,sm,parse,makeRoll,withDie,bonusOf,reqRoll,player,roomDice,statDice}from"./core.js";
 import{readHistory}from"./history.js";
-import{LINK,readInit,loadState,formulaOf,showFormula,say,tokenName,link,unlink,charEntry,commit,showWindow,startCombat,cramped,markRolling,rollingLeft}from"./init.js";
+import{LINK,readInit,loadState,formulaOf,showFormula,say,tokenName,link,unlink,charEntry,commit,showWindow,startCombat,cramped,CMD,markRolling,rollingLeft}from"./init.js";
 import{UI,DICE,PATTERN_NAMES,theme,pattern,applyTheme,dieIcon,isLite,lum}from"./themes.js";
 import{relaySpeaker}from"./sound.js";
 
@@ -137,7 +137,7 @@ const sdInfo=(c,k,f)=>sdErr(f)||info(c,`${f}+${k.toLowerCase()}`);
 function applySheet(){applyTheme(st.ui);document.documentElement.style.colorScheme=lum(theme(st.ui)[0])>.5?"light":"dark"}
 function renderHead(){
  const c=cur(),wide=wideMQ.matches;
- $("head").innerHTML=`<button class="who" data-a="chars" aria-haspopup="dialog" title="เลือกหรือแก้ไขตัวละคร">${avatar(c)}<span class="nm">${esc(c.name)}</span>${ico("chevron")}</button><button class="peek" data-a="peek" title="ดู Initiative โดยไม่ทอย" aria-label="ดู Initiative โดยไม่ทอย">${ico("eye")}Initiative</button>${canWide?`<button class="icon" data-a="wide" title="${wide?"ย่อหน้าต่าง":"ขยาย ดูชีทกับเต๋าพร้อมกัน"}" aria-label="${wide?"ย่อหน้าต่าง":"ขยายหน้าต่าง"}">${ico(wide?"narrow":"wide")}</button>`:""}`;
+ $("head").innerHTML=`<button class="who" data-a="chars" aria-haspopup="dialog" title="เลือกหรือแก้ไขตัวละคร">${avatar(c)}<span class="nm">${esc(c.name)}</span>${ico("chevron")}</button><button class="peek" data-a="peek" title="เปิด/ปิดหน้าต่าง Initiative (ไม่ทอย)" aria-label="เปิดหรือปิดหน้าต่าง Initiative">${ico("eye")}Initiative</button>${canWide?`<button class="icon" data-a="wide" title="${wide?"ย่อหน้าต่าง":"ขยาย ดูชีทกับเต๋าพร้อมกัน"}" aria-label="${wide?"ย่อหน้าต่าง":"ขยายหน้าต่าง"}">${ico(wide?"narrow":"wide")}</button>`:""}`;
 }
 function renderBanner(){
  const f=pending()?esc(req.f.toUpperCase()):"";
@@ -288,6 +288,12 @@ async function openWin(){
  await showWindow(true);
  if(await cramped())await OBR.action.close();
 }
+// ปุ่มบนหัวชีท: กดเปิด กดอีกทีปิด
+async function toggleWin(){
+ if(!sceneReady)return say("เปิดแผนที่ (scene) ก่อน ถึงจะใช้ Initiative ได้");
+ await OBR.broadcast.sendMessage(CMD,{cmd:"toggle"},{destination:"LOCAL"});
+ if(await cramped())await OBR.action.close();
+}
 async function linkSelected(){
  const c=cur(),ids=await OBR.player.getSelection();
  const t=ids?.length&&(await OBR.scene.items.getItems(ids)).find(i=>i.layer=="CHARACTER");
@@ -371,7 +377,7 @@ function click(e){
  if(a=="close")return closeDrawer();
  if(a=="hist")return OBR.room.getMetadata().then(m=>openDrawer({type:"hist",list:readHistory(m)}));
  if(a=="init")return openInit();
- if(a=="peek")return openWin();
+ if(a=="peek")return toggleWin();
  if(a=="initf")return openDrawer({type:"initf"});
  if(a=="fpick")return setFormula(k);
  if(a=="fsave")return setFormula($("initf").value);

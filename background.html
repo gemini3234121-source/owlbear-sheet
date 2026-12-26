@@ -2,7 +2,7 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
 import{NS,REQ,player}from"./core.js";
 import{record}from"./history.js";
-import{aimCards,PICK,syncNames,CMD,WIN,MIN,LINK,readInit,writeEntry,loadState,addTokens,link,unlink,tokenName,say,cramped}from"./init.js";
+import{aimCards,PICK,syncNames,CMD,WIN,MIN,CLOSED,LINK,readInit,writeEntry,loadState,addTokens,link,unlink,tokenName,say,cramped}from"./init.js";
 const full=NS+"/full",mini=NS+"/mini",ask=NS+"/ask";
 const close=()=>Promise.allSettled([OBR.modal.close(full),OBR.popover.close(mini)]);
 const page=(n,d)=>location.pathname.replace(/[^/]*$/,n)+"#"+encodeURIComponent(JSON.stringify(d));
@@ -72,31 +72,41 @@ OBR.onReady(async()=>{
  // หน้าต่าง Initiative: เปิดให้ทุกคนเมื่อ GM เริ่ม combat หรือมีคนอยู่ในรายการ
  const winUrl=new URL("initiative.html",location.href).href;
  // pinned: กดเปิดเอง จะเปิดค้างแม้ยังไม่มี combat หรือรายชื่อ
- let winState="",pinned=false,winChain=Promise.resolve();
+ // winState: เปิดอยู่ไหม (null = สั่งให้เปิดใหม่) ; ย่อ/กางหน้าต่างจัดการตัวเอง
+ let winState=false,pinned=false,winChain=Promise.resolve();
  const syncWin=async()=>{
-  let want="";
+  let want=false;
   if(await OBR.scene.isReady()){
    const{combat,list}=readInit(await OBR.scene.getMetadata()),gm=await OBR.player.getRole()=="GM";
-   // GM เรียกทอย: กางหน้าต่างที่ย่อไว้
-   if(combat?.call&&localStorage.getItem(NS+":call")!=combat.call){localStorage.setItem(NS+":call",combat.call);localStorage.removeItem(MIN)}
-   const auto=combat?.on||list.some(e=>gm||!e.h);if(auto)pinned=false;
-   if(auto||pinned)want=localStorage.getItem(MIN)?"min":"max";
+   // GM เรียกทอย: เปิดและกางหน้าต่างที่ย่อหรือปิดไว้
+   if(combat?.call&&localStorage.getItem(NS+":call")!=combat.call){localStorage.setItem(NS+":call",combat.call);localStorage.removeItem(MIN);localStorage.removeItem(CLOSED)}
+   // ที่กดปิดไว้มีผลแค่รอบนี้ พอล้างรายชื่อแล้วรอบหน้าจะเด้งเองอีก
+   const auto=!!(combat?.on||list.some(e=>gm||!e.h));if(auto)pinned=false;else localStorage.removeItem(CLOSED);
+   want=(auto||pinned)&&!localStorage.getItem(CLOSED);
    // จอแคบและเปิดชีทอยู่: หลบไปก่อน จะได้ไม่บังปุ่ม
-   if(want&&await OBR.action.isOpen()&&await cramped())want="";
+   if(want&&await OBR.action.isOpen()&&await cramped())want=false;
   }else pinned=false;
-  if(want==winState)return;
+  if(want===winState)return;
   await OBR.popover.close(WIN);
   // เว้นด้านบนไว้ให้ปุ่ม "ขอให้ทอย"
   if(want){
    const small=await OBR.viewport.getWidth()<600;
-   await OBR.popover.open({id:WIN,url:winUrl,width:want=="min"?(small?172:200):(small?208:244),height:want=="min"?44:220,hidePaper:true,...await corner(68,"TOP")});
+   await OBR.popover.open({id:WIN,url:winUrl,width:small?208:244,height:localStorage.getItem(MIN)?44:220,hidePaper:true,...await corner(68,"TOP")});
   }
   winState=want;
  };
  const win=()=>{winChain=winChain.then(syncWin).catch(console.error)};
  OBR.scene.onReadyChange(win);OBR.scene.onMetadataChange(win);OBR.player.onChange(win);OBR.action.onOpenChange(win);
  OBR.broadcast.onMessage(CMD,({data})=>{
-  if(data.cmd){if(data.cmd=="show"){winState="?";pinned=true}else if(data.cmd=="hide")pinned=false;return win()}
+  if(data.cmd){
+   // toggle = ปุ่มบนหัวชีท: เปิดอยู่ก็ปิด ปิดอยู่ก็เปิด
+   winChain=winChain.then(()=>{
+    let c=data.cmd;if(c=="toggle")c=winState?"hide":"show";
+    if(c=="show"){localStorage.removeItem(CLOSED);localStorage.removeItem(MIN);winState=null;pinned=true}
+    else if(c=="hide"){localStorage.setItem(CLOSED,"1");pinned=false}
+   });
+   return win();
+  }
   later(data.id,data.entry,data.wait).catch(console.error);
  });
  win();
@@ -105,7 +115,7 @@ OBR.onReady(async()=>{
  let lastW=await OBR.viewport.getWidth();
  setInterval(async()=>{
   const w=await OBR.viewport.getWidth();if(w==lastW)return;
-  lastW=w;winState="?";win();shown=undefined;update();
+  lastW=w;if(winState)winState=null;win();shown=undefined;update();
  },1000);
 
  // ---------- สุ่มเป้าหมาย: อนิเมชันเต็มจอบนเครื่องทุกคน ----------

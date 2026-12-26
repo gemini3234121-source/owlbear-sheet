@@ -3,7 +3,7 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
 import{NS,S,DEFNAME,newState,sm,parse,withDie,bonusOf,makeRoll,rnd}from"./core.js";
 
-export const COMBAT=NS+"/combat",ENTRY=NS+"/i/",LINK=NS+"/link",CMD=NS+"/init",WIN=NS+"/initwin",MIN=NS+":initmin";
+export const COMBAT=NS+"/combat",ENTRY=NS+"/i/",LINK=NS+"/link",CMD=NS+"/init",WIN=NS+"/initwin",MIN=NS+":initmin",CLOSED=NS+":initclosed";
 // เป้าหมาย: ติ๊กแยก key ต่อหนึ่งตัว (ทอยใหม่ติ๊กไม่หาย) และผลสุ่มล่าสุด
 export const TARGET=NS+"/t/",PICK=NS+"/pick";
 export const formulaOf=room=>room?.init||"1d20+dex";
@@ -116,7 +116,7 @@ export async function charEntry({st,c,room,who,token}){
 // ให้ background เป็นคนบันทึกหลังเต๋าหยุด (ปิดหน้าต่างไปก่อนก็ไม่หาย และไม่เฉลยแต้มก่อน)
 export const commit=(id,entry,wait)=>OBR.broadcast.sendMessage(CMD,{id,entry,wait},{destination:"LOCAL"});
 export function showWindow(force){
- localStorage.removeItem(MIN);
+ localStorage.removeItem(MIN);localStorage.removeItem(CLOSED);
  return OBR.broadcast.sendMessage(CMD,{cmd:force?"show":"layout"},{destination:"LOCAL"});
 }
 

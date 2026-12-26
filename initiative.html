@@ -7,7 +7,10 @@
 <style>
 html,body{background:transparent}
 #win{display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--bg) var(--pat);border:1.5px solid var(--ac);border-radius:20px}
-.bar{flex:none;width:100%;min-height:41px;justify-content:flex-start;gap:8px;padding:0 12px;border:0;border-radius:0;background:transparent;font:700 15px var(--display)}
+.bar{flex:none;display:flex;width:100%;min-height:41px}
+.bar button{min-height:41px;border:0;border-radius:0;background:transparent}
+.bar .fold{flex:1;min-width:0;justify-content:flex-start;gap:8px;padding:0 4px 0 12px;font:700 15px var(--display)}
+.bar .shut{flex:none;width:38px;padding:0}
 .bar .t{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .bar small{font:300 12px Mitr,sans-serif}
 .bar.primary{background:var(--ac);color:var(--bg)}
@@ -64,12 +67,13 @@ const I={
  eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
  edit:'<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
  eyeoff:'<path d="M3 3l18 18M10.6 5.1L12 5c6 0 10 7 10 7a18 18 0 0 1-3 3.8M6.5 6.6C3.7 8.4 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1M9.9 10a3 3 0 0 0 4 4.2"/>',
+ close:'<path d="M6 6l12 12M18 6L6 18"/>',
  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
 };
 const ico=n=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const avatar=e=>e.img?`<img class="ava" src="${esc(e.img)}" alt="">`:`<span class="ava" aria-hidden="true">${esc([...e.n.trim()].find(x=>!"เแโใไ".includes(x))||"?")}</span>`;
 
-let edit=null,drawing=false,pid,gm,who,st,room={},init=readInit(),open=null,armed="",armTimer,busyTimer,lastTurn,height=0,job=Promise.resolve();
+let edit=null,drawing=false,pid,gm,who,st,room={},init=readInit(),open=null,armed="",armTimer,busyTimer,lastTurn,job=Promise.resolve();
 const cur=()=>st.chars[st.cur];
 const rolled=()=>init.list.some(e=>e.p==pid&&e.c==cur().id&&e.s!=null);
 // ค่าเริ่มต้นเปิด: ผู้เล่นคุม Initiative ได้เท่า GM (ปิด = แก้ได้แค่ของตัวเอง) ตัวที่ซ่อนยังเห็นแค่ GM
@@ -88,7 +92,8 @@ function render(){
  const busy=need&&rollingLeft(cur().id);clearTimeout(busyTimer);if(busy)busyTimer=setTimeout(draw,busy+50);
  const old=$win.querySelector("#score"),draft=old&&old.dataset.k==edit?old.value:null;
  const title=!min?"Initiative":need?"ทอย Initiative!":myTurn?"ตาคุณแล้ว!":turn?"ตา "+turnName:"Initiative";
- const bar=`<button class="bar ${min&&(need||myTurn)?"primary":""}" data-a="min" aria-expanded="${!min}" title="${min?"กางหน้าต่าง":"ย่อหน้าต่าง"}">${ico("swords")}<span class="t">${esc(title)}</span>${!min&&on?`<small>รอบ ${combat.round}</small>`:""}${ico(min?"down":"up")}</button>`;
+ const tone=min&&(need||myTurn)?"primary":"";
+ const bar=`<div class="bar ${tone}"><button class="fold ${tone}" data-a="min" aria-expanded="${!min}" title="${min?"กางหน้าต่าง":"ย่อหน้าต่าง"}">${ico("swords")}<span class="t">${esc(title)}</span>${!min&&on?`<small>รอบ ${combat.round}</small>`:""}${ico(min?"down":"up")}</button><button class="shut ${tone}" data-a="close" title="ปิดหน้าต่าง" aria-label="ปิดหน้าต่าง">${ico("close")}</button></div>`;
  if(min){$win.innerHTML=bar;return}
 
  const row=e=>{
@@ -114,8 +119,6 @@ function render(){
   const n=seen.filter(e=>!marking()||marks.includes(e.id)).length,hit=!spin&&hitName();
   foot=`<button class="aim" data-a="aim" ${n&&!spin?"":"disabled"}>${ico("kite")}${spin?"กำลังสุ่ม…":n?"สุ่มเป้าหมาย"+(marking()?` (${n})`:""):"ติ๊กเป้าหมายก่อนสุ่ม"}</button>${hit?`<small aria-live="polite">สุ่มได้: <b>${esc(hit)}</b></small>`:""}`+foot;
  }
- // ว่างและไม่มี combat = หน้าต่างนี้ถูกกดเปิดเอง ต้องมีทางปิด
- if(!on&&!seen.length)foot+=`<button class="ghost" data-a="close">ปิดหน้าต่าง</button>`;
  const empty=gm?"รอผู้เล่นทอย หรือเพิ่มจากเมนูของโทเคน":"ยังไม่มีใครอยู่ในรายการ";
  const top=$win.querySelector(".scroll")?.scrollTop||0;
  drawing=true;
@@ -131,14 +134,16 @@ async function fit(){
  let h=44;
  if(!localStorage.getItem(MIN)){
   const[bar,scroll,foot]=$win.children;if(!foot)return;
-  const need=bar.offsetHeight+scroll.firstChild.offsetHeight+foot.offsetHeight+4;
+  const list=scroll.firstChild.offsetHeight,fixed=bar.offsetHeight+foot.offsetHeight+4;
   const[vw,vh]=await Promise.all([OBR.viewport.getWidth(),OBR.viewport.getHeight()]);
   // เว้นบน 68 และเว้นล่างให้แถบเครื่องมือ ; จอแคบใช้ไม่เกินครึ่งจอ จะได้ยังเห็นแผนที่
-  h=Math.min(need,Math.max(200,vw<600?Math.round(vh*.5):vh-148));
+  // แต่จอเตี้ยแค่ไหน ก็ต้องเห็นรายชื่ออย่างน้อยสองตัว
+  h=Math.max(Math.min(fixed+list,Math.max(200,vw<600?Math.round(vh*.5):vh-148)),fixed+Math.min(list,96));
  }
  // รีลในหน้าต่างต้องมีที่พอ แม้ย่อหน้าต่างไว้
  if(!$box.hidden)h=Math.max(h,230);
- if(h!=height){height=h;await OBR.popover.setHeight(WIN,h)}
+ // เทียบกับความสูงจริง ไม่ใช้ค่าที่จำไว้: Owlbear อาจเปิดใหม่ที่ความสูงเริ่มต้นโดยใช้หน้าเดิม
+ if(h!=innerHeight)await OBR.popover.setHeight(WIN,h);
 }
 function followTurn(){
  const box=$win.querySelector(".scroll"),el=$win.querySelector(".row.cur");
@@ -180,7 +185,7 @@ async function rollInit(){
 function click(ev){
  const b=ev.target.closest("[data-a]");if(!b||b.disabled)return;
  const{a,k}=b.dataset,e=init.list.find(x=>x.id==k);
- if(a=="min"){localStorage.getItem(MIN)?localStorage.removeItem(MIN):localStorage.setItem(MIN,"1");return OBR.broadcast.sendMessage(CMD,{cmd:"layout"},{destination:"LOCAL"})}
+ if(a=="min"){localStorage.getItem(MIN)?localStorage.removeItem(MIN):localStorage.setItem(MIN,"1");return draw()}
  if(a=="edit"){if(!canEdit(e))return;edit=k;return draw()}
  // เช็กซ้ำตอนทำจริง กดรัวจะได้ไม่ข้ามเกินหนึ่งเทิร์น
  if(a=="skip")return run(async()=>{const now=readInit(await OBR.scene.getMetadata());if(now.combat?.turn==k&&now.list.find(x=>x.id==k)?.p==pid)await step(1)});
@@ -212,6 +217,8 @@ OBR.onReady(async()=>{
  const[role,name,meta,scene]=await Promise.all([OBR.player.getRole(),OBR.player.getName(),OBR.room.getMetadata(),OBR.scene.getMetadata()]);
  gm=role=="GM";who=name;room=meta[NS]||{};init=readInit(scene);
  $win.hidden=false;await draw();document.fonts.ready.then(fit);
+ // ถูกเปิดใหม่หรือเปลี่ยนขนาดจากข้างนอก: วัดความสูงอีกรอบ
+ addEventListener("resize",fit);setTimeout(fit,500);
  OBR.scene.onMetadataChange(m=>{
   const next=readInit(m);if(JSON.stringify(next)==JSON.stringify(init))return;
   const fresh=next.pick&&next.pick.ts!=init.pick?.ts;
