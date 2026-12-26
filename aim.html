@@ -23,6 +23,17 @@ h1{margin:0;max-width:92vw;font:700 clamp(22px,6vw,36px)/1.5 Trirong,serif;color
 .done h1{animation:pop .5s cubic-bezier(.2,2,.4,1)}
 b.bit{position:absolute;left:50%;top:50%;width:12px;height:18px;background:var(--ac);clip-path:polygon(50% 0,100% 35%,50% 100%,0 35%);animation:fly 1.1s ease-out both}
 b.bit:nth-of-type(odd){background:#fff}
+.mini #stage{background:var(--bg) var(--pat);animation:none}
+.mini h1{width:100%;padding:0 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;color:var(--tx);text-shadow:none}
+.mini #reel{width:100%;height:150px;margin:0;-webkit-mask:linear-gradient(#0000,#000 30%,#000 70%,#0000);mask:linear-gradient(#0000,#000 30%,#000 70%,#0000)}
+.mini #strip{top:50%;left:0;right:0;flex-direction:column}
+.mini .c{width:auto;height:46px;padding:3px 24px}
+.mini .c>div{flex-direction:row;justify-content:flex-start;gap:8px;padding:0 6px;border-radius:99px}
+.mini .c img,.mini .c i{width:30px;height:30px;font-size:14px}
+.mini .c span{min-width:0}
+.mini .pin{left:3px;top:calc(50% - 13px);width:18px;height:26px;transform:rotate(-90deg)}
+.mini .pin+.pin{left:auto;right:3px;top:calc(50% - 13px);transform:rotate(90deg)}
+.mini .done .win>div{transform:scale(1.04);box-shadow:0 0 0 2px var(--ac),0 0 14px 3px var(--ac)}
 @keyframes in{from{opacity:0}}
 @keyframes pop{from{transform:scale(.4)}}
 @keyframes beat{50%{filter:brightness(1.5)}}
@@ -34,6 +45,7 @@ import{applyTheme}from"./themes.js";
 import{soundPrefs,prepare,playSound}from"./sound.js";
 const d=JSON.parse(decodeURIComponent(location.hash.slice(1))),{cards,w}=d,n=cards.length;
 applyTheme(d.ui);
+if(d.mini)document.body.classList.add("mini");
 const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 // เมล็ดจากเวลาที่สุ่ม ทุกเครื่องจะเห็นลำดับการ์ดเดียวกัน
 let seed=d.ts%2147483646+1;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -51,12 +63,12 @@ function pos(t){
  if(t<RUN)return 3+(LAND+edge-3)*(1-(1-t/RUN)**4);
  const p=Math.max(0,(t-RUN-HOLD)/SNAP);return LAND+edge*(1-p*p);
 }
-const place=x=>strip.style.transform=`translateX(${-(x*120+60)}px)`;
+const place=x=>strip.style.transform=d.mini?`translateY(${-(x*46+23)}px)`:`translateX(${-(x*120+60)}px)`;
 const ticks=[];for(let t=0,last=3;t<END;t+=8){const k=Math.round(pos(t));if(k!=last){ticks.push(t);last=k}}
 function land(){
  place(LAND);stage.classList.add("done");
  stage.querySelector("h1").textContent="เป้าหมาย: "+cards[w].n;
- for(let i=0;i<36;i++){const a=i/36*Math.PI*2,r=160+Math.random()*220,b=document.createElement("b");b.className="bit";b.style.cssText=`--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r}px`;if(!still)stage.append(b)}
+ for(let i=0;i<36;i++){const a=i/36*Math.PI*2,r=d.mini?50+Math.random()*60:160+Math.random()*220,b=document.createElement("b");b.className="bit";b.style.cssText=`--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r}px`;if(!still)stage.append(b)}
  new BroadcastChannel("com.zombie.sheet").postMessage({aimed:d.ts});
  setTimeout(()=>stage.classList.add("out"),2500);
 }

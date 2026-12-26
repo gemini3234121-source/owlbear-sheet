@@ -2,7 +2,7 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
 import{NS,REQ,player}from"./core.js";
 import{record}from"./history.js";
-import{PICK,syncNames,CMD,WIN,MIN,LINK,readInit,writeEntry,loadState,addTokens,link,unlink,tokenName,say,cramped}from"./init.js";
+import{aimCards,PICK,syncNames,CMD,WIN,MIN,LINK,readInit,writeEntry,loadState,addTokens,link,unlink,tokenName,say,cramped}from"./init.js";
 const full=NS+"/full",mini=NS+"/mini",ask=NS+"/ask";
 const close=()=>Promise.allSettled([OBR.modal.close(full),OBR.popover.close(mini)]);
 const page=(n,d)=>location.pathname.replace(/[^/]*$/,n)+"#"+encodeURIComponent(JSON.stringify(d));
@@ -112,12 +112,11 @@ OBR.onReady(async()=>{
  await seenAim().catch(console.error);OBR.scene.onReadyChange(seenAim);
  OBR.scene.onMetadataChange(async meta=>{
   const p=meta[PICK];if(!p?.pool||p.ts==aimTs)return;aimTs=p.ts;
-  const{list}=readInit(meta),gm=await OBR.player.getRole()=="GM",pid=OBR.player.id;
-  const pool=p.pool.map(id=>list.find(e=>e.id==id)).filter(Boolean),w=pool.findIndex(e=>e.id==p.id);if(w<0)return;
-  const cards=pool.map(e=>gm||!e.h||e.p==pid?{n:e.n,img:e.img}:{n:"???"});
+  const st=loadState(OBR.player.id);if((st.aim||"full")!="full")return;
+  const d=aimCards(readInit(meta),await OBR.player.getRole()=="GM",OBR.player.id);if(!d)return;
   const sound=((await OBR.room.getMetadata())[NS]||{}).allowSound!==false;
   clearTimeout(aimTimer);await OBR.modal.close(AIM);
-  await OBR.modal.open({id:AIM,url:page("aim.html",{cards,w,ts:p.ts,sound,ui:loadState(pid).ui}),fullScreen:true,hidePaper:true,hideBackdrop:true,disablePointerEvents:true});
+  await OBR.modal.open({id:AIM,url:page("aim.html",{...d,sound,ui:st.ui}),fullScreen:true,hidePaper:true,hideBackdrop:true,disablePointerEvents:true});
   aimTimer=setTimeout(()=>OBR.modal.close(AIM),9500);
  });
 

@@ -41,18 +41,21 @@ ol{list-style:none;margin:0;padding:0 6px 4px;display:grid;gap:3px}
 .row.hit{outline:2px dashed var(--tx);outline-offset:-3px}
 .foot .aim{min-height:34px;font-size:12px}
 .foot .aim .ico{width:14px;height:14px}
+#aimbox{position:fixed;inset:43px 2px 2px;overflow:hidden;border-radius:0 0 18px 18px}
+#aimbox iframe{display:block;width:100%;height:100%;border:0;color-scheme:normal}
 @media (max-width:220px){.row{gap:4px}.row .score{gap:2px}.row .ava{width:28px;height:28px;font-size:13px}.row .name{gap:5px}.row .score{min-width:44px;padding:0 3px}.row .tg{width:22px}.row b{font-size:17px}}
 </style>
 <div id="win" hidden></div>
+<div id="aimbox" hidden></div>
 
 <script type="module">
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
 import{NS}from"./core.js";
 import{applyTheme}from"./themes.js";
 import{relaySpeaker}from"./sound.js";
-import{MIN,WIN,CMD,readInit,writeEntry,loadState,formulaOf,showFormula,say,charEntry,commit,markRolling,rollingLeft,showWindow,startCombat,step,endCombat,recall,removeEntry,setMark,pickTarget}from"./init.js";
+import{MIN,WIN,CMD,readInit,writeEntry,loadState,formulaOf,showFormula,say,charEntry,commit,markRolling,rollingLeft,showWindow,startCombat,step,endCombat,recall,removeEntry,setMark,pickTarget,aimCards}from"./init.js";
 
-const $win=document.getElementById("win");
+const $win=document.getElementById("win"),$box=document.getElementById("aimbox");
 const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const I={
  kite:'<path d="M12 2l8 7-8 13-8-13z"/>',
@@ -131,6 +134,8 @@ async function fit(){
   // เว้นบน 68 และเว้นล่างให้แถบเครื่องมือ ; จอแคบใช้ไม่เกินครึ่งจอ จะได้ยังเห็นแผนที่
   h=Math.min(need,Math.max(200,vw<600?Math.round(vh*.5):vh-148));
  }
+ // รีลในหน้าต่างต้องมีที่พอ แม้ย่อหน้าต่างไว้
+ if(!$box.hidden)h=Math.max(h,230);
  if(h!=height){height=h;await OBR.popover.setHeight(WIN,h)}
 }
 function followTurn(){
@@ -141,8 +146,24 @@ function followTurn(){
  if(a.top<b.top)box.scrollTop-=b.top-a.top;else if(a.bottom>b.bottom)box.scrollTop+=a.bottom-b.bottom;
 }
 async function draw(){render();await fit();followTurn()}
-function reveal(){spin=0;clearTimeout(spinTimer);draw().then(()=>$win.querySelector(".row.hit")?.scrollIntoView({block:"nearest"}))}
-new BroadcastChannel(NS).onmessage=({data})=>{if(spin&&data.aimed==spin)reveal()};
+// อนิเมชันตามที่แต่ละคนตั้งไว้: full (background เปิดเต็มจอ), win (ในหน้าต่างนี้), off
+const closeBox=()=>{$box.hidden=true;$box.replaceChildren()};
+function startAim(){
+ clearTimeout(spinTimer);closeBox();
+ const mode=st.aim||"full",d=aimCards(init,gm,pid);
+ if(mode=="off"||!d){spin=0;if(mode=="off"&&localStorage.getItem(MIN)&&hitName())say("สุ่มได้: "+hitName(),"INFO");return}
+ spin=d.ts;spinTimer=setTimeout(reveal,9000);
+ if(mode!="win")return;
+ const f=document.createElement("iframe");f.title="สุ่มเป้าหมาย";
+ f.src="aim.html#"+encodeURIComponent(JSON.stringify({...d,mini:true,sound:room.allowSound!==false,ui:st.ui}));
+ $box.append(f);$box.hidden=false;
+}
+function reveal(){spin=0;clearTimeout(spinTimer);closeBox();draw().then(()=>$win.querySelector(".row.hit")?.scrollIntoView({block:"nearest"}))}
+new BroadcastChannel(NS).onmessage=({data})=>{
+ if(!spin||data.aimed!=spin)return;
+ if($box.hidden)return reveal();
+ clearTimeout(spinTimer);spinTimer=setTimeout(reveal,1800); // ค้างผลให้ดูก่อน
+};
 const theme=()=>{st=loadState(pid);applyTheme(st.ui)};
 
 async function rollInit(){
@@ -193,7 +214,7 @@ OBR.onReady(async()=>{
   const fresh=next.pick&&next.pick.ts!=init.pick?.ts;
   init=next;
   // รออนิเมชันจบก่อนค่อยเฉลยในหน้าต่าง
-  if(fresh){spin=next.pick.ts;clearTimeout(spinTimer);spinTimer=setTimeout(reveal,9000)}
+  if(fresh)startAim();
   draw();
  });
  OBR.room.onMetadataChange(m=>{room=m[NS]||{};draw()});

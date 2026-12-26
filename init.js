@@ -35,6 +35,11 @@ export async function syncNames(items){
  }
  if(Object.keys(up).length)await OBR.scene.setMetadata(up);
 }
+// ข้อมูลรีลของผลสุ่มล่าสุด คนที่ไม่ใช่ GM เห็นตัวที่ซ่อนเป็น ???
+export function aimCards({list,pick},gm,pid){
+ const pool=(pick?.pool||[]).map(id=>list.find(e=>e.id==id)).filter(Boolean),w=pool.findIndex(e=>e.id==pick?.id);
+ return w<0?null:{w,ts:pick.ts,cards:pool.map(e=>gm||!e.h||e.p==pid?{n:e.n,img:e.img}:{n:"???"})};
+}
 export async function setMark(id){
  const{marks}=await read();
  await OBR.scene.setMetadata({[TARGET+id]:marks.includes(id)?undefined:true});
